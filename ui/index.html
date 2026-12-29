@@ -21,7 +21,11 @@
 <section aria-labelledby="h-models">
   <h2 id="h-models">Model</h2>
   <p>One model is loaded once and shared by every pilot, so a bigger squadron needs no more memory.</p>
-  <div id="runner" class="todo" hidden><p>The program that runs the models (llama.cpp) is not on this PC yet. winget, Windows' own installer, fetches it.</p><button id="install">Install llama.cpp</button></div>
+  <div id="runner" class="todo" hidden><p>The program that runs the models (llama.cpp) is not on this PC yet. winget, Windows' own installer, fetches it. If you have llama.cpp already, say where it is below.</p><button id="install">Install llama.cpp</button></div>
+  <details id="own"><summary>Use your own llama.cpp</summary>
+    <form id="ownform"><label for="server">The folder you unpacked or built it in, or llama-server.exe itself. Empty: Squadron looks for one.</label>
+      <div class="row"><input id="server" autocomplete="off" spellcheck="false" placeholder="C:\llama.cpp"><button>Use it</button></div></form>
+    <p class="dim">In use: <span id="using"></span></p></details>
   <div id="models"></div>
   <div class="row"><span id="dev">Run it on the</span>
     <div class="switch" role="group" aria-labelledby="dev"><button data-device="cpu">Processor</button><button data-device="gpu">Graphics card</button></div>

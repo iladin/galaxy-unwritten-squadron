@@ -13,7 +13,7 @@ button:hover:not(:disabled){border-color:var(--go)}button:disabled{opacity:.5;cu
 input,select,textarea{background:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:40px;width:100%}
 textarea{resize:vertical;min-height:84px}:focus-visible{outline:2px solid var(--go);outline-offset:2px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}.row input{flex:1 1 240px;width:auto}.row select{width:auto}
-#notice,.todo{background:#4a2a22;border-radius:6px;padding:12px 16px;margin-top:12px}.todo button{margin-top:8px}
+#notice,.todo{background:#4a2a22;border-radius:6px;padding:12px 16px;margin-top:12px}.todo button{margin-top:8px}#own{margin:12px 0}#own summary{cursor:pointer}#own .row{margin-top:8px;flex-wrap:nowrap}#own p{overflow-wrap:anywhere}
 .say{font-size:19px;margin-top:18px}
 .gauge{margin-top:18px}.gauge+p{margin-top:8px}#models{margin-top:16px}.gauge .head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .bar{display:flex;height:44px;margin:6px 0;border-radius:4px;overflow:hidden;background:var(--ink)}

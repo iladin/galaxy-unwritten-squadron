@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import models
-from engine import DO, Engine, find_server, measure
+from engine import DO, Engine, find_server, measure, server_in
 from gauge import Gauge
 from link import LinkError, PilotLink, find_game, game_version
 from orders import understand
@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 SETTINGS = HERE / "squadron.json"
 # the names the game itself proposes, in its order: + COMPANION is one click then
 NAMES = ["RED", "BLUE", "GREEN", "GOLD"]
-DEFAULT = {"model": None, "device": "cpu", "threads": None, "phrases": [], "seen": {}, "tested": {},
+DEFAULT = {"model": None, "device": "cpu", "threads": None, "server": "", "phrases": [], "seen": {}, "tested": {},
            "pilots": [{"name": "RED", "role": "wingman", "model": None, "instructions": ROLES["wingman"]["instructions"]}]}
 
 
@@ -55,7 +55,12 @@ class Squad:
         """Takes over what the page sends, checked. Pilots in the air get their new words at once."""
         with self.lock:
             s = self.settings
-            before = (s["model"], s["device"], s["threads"])
+            before = (s["model"], s["device"], s["threads"], s["server"])
+            if "server" in new:
+                text = str(new["server"] or "").strip()[:500]
+                if text and not server_in(text):
+                    raise ValueError("No llama-server.exe there. Give the file itself, or the folder you unpacked or built llama.cpp in.")
+                s["server"] = text
             if "pilots" in new:
                 pilots, names = [], set()
                 for p in new["pilots"][:8]:
@@ -80,11 +85,11 @@ class Squad:
             self.save()
             for engine in self.engines.values():
                 threading.Thread(target=engine.teach, args=(s["phrases"],), daemon=True).start()
-            if self.flying and before != (s["model"], s["device"], s["threads"]):
+            if self.flying and before != (s["model"], s["device"], s["threads"], s["server"]):
                 threading.Thread(target=lambda: (self.fly(False), self.fly(True)), daemon=True).start()     # everybody changes the model
             elif self.flying:
                 self.line_up()
-            elif before != (s["model"], s["device"], s["threads"]):
+            elif before != (s["model"], s["device"], s["threads"], s["server"]):
                 threading.Thread(target=self.close_engines, daemon=True).start()
 
     def threads(self):
@@ -121,7 +126,7 @@ class Squad:
             if engine and engine.alive():
                 return engine
             self.note(None, "loading", file)
-            engine = Engine(models.installed()[file], self.threads(), self.settings["device"])
+            engine = Engine(models.installed()[file], self.threads(), self.settings["device"], self.settings["server"])
             engine.teach(self.settings["phrases"])
             self.engines[file] = engine
             engine.pick("radio check")       # reads the long prompt now, not at your first order
@@ -294,9 +299,9 @@ class Squad:
 
     def state(self):
         rows = self.rows()
-        return {"pc": self.reading, "version": self.version, "found_game": bool(self.folder), "runner": bool(find_server()),
+        return {"pc": self.reading, "version": self.version, "found_game": bool(self.folder), "runner": find_server(self.settings["server"]),
                 "models": rows, "advice": self.advice(rows) if self.reading else None, "in_use": self.model_file() if self.reading else None,
-                "settings": {k: self.settings[k] for k in ("model", "device", "pilots", "phrases", "seen")}, "threads": self.threads(),
+                "settings": {k: self.settings[k] for k in ("model", "device", "server", "pilots", "phrases", "seen")}, "threads": self.threads(),
                 "roles": ROLES, "orders": list(DO), "flying": self.flying, "crew": self.crew(), "game_says": self.game_says,
                 "loaded": [e.name for e in list(self.engines.values()) if e.alive()], "radio": list(self.radio)[-60:],
                 "download": self.download and self.download.status(), "test": self.testing}

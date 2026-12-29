@@ -54,13 +54,37 @@ Answer the question in one or two short sentences, only from the handbook pages 
 If the pages do not answer it, say that the handbook does not say."""
 
 
-def find_server():
-    """llama-server: on the PATH (winget puts it there), where winget links it, in a llama.cpp folder here, or Unsloth's."""
-    links = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft/WinGet/Links/llama-server.exe"
-    for path in (shutil.which("llama-server"), links, HERE / "llama.cpp" / "llama-server.exe",
-                 Path.home() / ".unsloth/llama.cpp/build/bin/Release/llama-server.exe"):
+SERVER = "llama-server.exe" if os.name == "nt" else "llama-server"
+BUILT = ("", "bin", "bin/Release", "build/bin", "build/bin/Release")     # where llama.cpp's own build puts it, from the folder you name
+
+
+def server_in(text):
+    """The llama-server the player means: the program itself, or the folder it was unpacked or built in. None if it is not there."""
+    text = os.path.expandvars(str(text or "").strip().strip('"\'').strip())          # "Copy as path" adds quotes
+    if not text or text.startswith(("\\\\", "//")):                                        # not a program from another PC
+        return None
+    at = Path(text).expanduser()
+    if at.name.lower() == SERVER.lower():
+        return str(at) if at.is_file() else None
+    for sub in BUILT:
+        if (at / sub / SERVER).is_file():
+            return str(at / sub / SERVER)
+    return None
+
+
+def find_server(chosen=None):
+    """llama-server: the one you named, the one in LLAMA_SERVER, on the PATH (winget puts it there), where winget links it,
+    in a llama.cpp folder here, in your user folder or on C:, or Unsloth's."""
+    for place in (chosen, os.environ.get("LLAMA_SERVER")):
+        if path := server_in(place):
+            return path
+    links = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft/WinGet/Links" / SERVER
+    for path in (shutil.which("llama-server"), links):
         if path and Path(path).is_file():
             return str(path)
+    for folder in (HERE / "llama.cpp", Path.home() / "llama.cpp", Path("C:/llama.cpp"), Path.home() / ".unsloth/llama.cpp"):
+        if path := server_in(folder):
+            return path
     return None
 
 
@@ -114,14 +138,14 @@ class Engine:
     """A llama-server with two places: one keeps the long prompt for orders ready, the other does the talking.
     However many pilots there are, the model is in memory once."""
 
-    def __init__(self, path, threads=6, device="cpu"):
-        server = find_server()
+    def __init__(self, path, threads=6, device="cpu", server=None):
+        server = find_server(server)
         if not server:
             raise RuntimeError("The model runner (llama.cpp) is missing.")
         if not Path(path).is_file():
             raise RuntimeError(f"The model file is missing: {path}")
         if device == "gpu" and not sees_card(server):
-            raise RuntimeError("This copy of llama.cpp cannot use your graphics card. Switch to the processor, or install llama.cpp with winget.")
+            raise RuntimeError("This copy of llama.cpp cannot use your graphics card. Switch to the processor, or point Squadron at a build that can.")
         self.name, self.always_thinks, self.heard = Path(path).stem, None, {}
         self.lock = threading.Lock()              # one sentence is understood once, also when five pilots hear it
         self.phrases = []

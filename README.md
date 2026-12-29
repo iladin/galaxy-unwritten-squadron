@@ -16,6 +16,9 @@ You need Windows, the Steam version of the game and [Python 3.9 or newer](https:
 2. Press **Install llama.cpp** if the page asks for it. Unsloth Studio's copy is found by itself. Then download the recommended model.
    Models kept by [RED](https://github.com/iladin/galaxy-unwritten-ai-pilot) or
    [The Last Human](https://github.com/iladin/galaxy-unwritten-last-human) in a folder next to this one are used too.
+
+   **Built or unpacked llama.cpp yourself?** Open **Use your own llama.cpp** under Model and give its folder or `llama-server.exe`
+   (the `LLAMA_SERVER` environment variable works too). Thanks to Si Cwan, who reported that only the winget copy was found.
 3. Pick names, roles and instructions, try them with **Try it**, and press **Launch**.
 4. In the game press P, open **AI companions**, type `RED`, press **Take on board** and entrust it a ship. For the next ones,
    **Show me in the game** lights the button to press. The game lets no program press it for you.

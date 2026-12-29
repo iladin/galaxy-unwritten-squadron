@@ -2,7 +2,7 @@
 import hashlib, http.server, json, tempfile, threading, time, unittest, urllib.error, urllib.request
 from pathlib import Path
 
-import models, squadron
+import engine, models, squadron
 from link import LinkError
 from orders import understand
 from jobs import Jobs
@@ -42,6 +42,35 @@ def pilot(role="wingman", refuse=()):
     p = Pilot({"name": "RED", "role": role, "model": None, "instructions": ""}, Squad(), None)
     p.link = Link(refuse)
     return p
+
+
+class OwnLlama(unittest.TestCase):
+    def test_finds_a_build_from_what_the_player_types(self):
+        with tempfile.TemporaryDirectory() as folder:
+            built = Path(folder) / "llama.cpp" / "build" / "bin" / "Release"
+            built.mkdir(parents=True)
+            exe = built / engine.SERVER
+            exe.write_bytes(b"")
+            top = Path(folder) / "llama.cpp"
+            for typed in (str(exe), f'"{exe}"', str(built), str(top), f"  {top}  "):
+                self.assertEqual(Path(engine.server_in(typed)), exe, typed)
+            self.assertEqual(Path(engine.find_server(str(top))), exe)
+
+    def test_takes_nothing_else_for_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            other = Path(folder) / "calc.exe"
+            other.write_bytes(b"")
+            for typed in ("", None, str(other), folder, "\\\\server\\share\\llama-server.exe"):
+                self.assertIsNone(engine.server_in(typed), typed)
+
+    def test_the_setting_is_checked_and_kept(self):
+        with tempfile.TemporaryDirectory() as folder:
+            squad = squadron.Squad(Path(folder) / "s.json")
+            with self.assertRaises(ValueError):
+                squad.change({"server": folder})
+            (Path(folder) / engine.SERVER).write_bytes(b"")
+            squad.change({"server": folder})
+            self.assertEqual(squadron.Squad(Path(folder) / "s.json").settings["server"], folder)
 
 
 class Reflexes(unittest.TestCase):

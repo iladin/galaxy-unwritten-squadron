@@ -144,12 +144,15 @@ function drawCrew() {
       next && h("div.next", {}, h("p", {}, next), light && h("button", { onclick: () => send("/api/show", { name: p.name, what: light }) }, "Show me in the game")) || "");
   });
 }
+let serverShown = null;
 function drawRest() {
   $("where").textContent = !s.found_game ? "Galaxy Unwritten was not found in your Steam libraries."
     : `Galaxy Unwritten ${s.version || ""}${s.pc.game ? " is running" : " is not running"}. ${s.flying && s.loaded.length ? `${s.loaded.join(" and ")} loaded.` : ""}`;
   $("fly").textContent = s.flying ? "Stand down" : "Launch"; $("fly").classList.toggle("on", s.flying);
   $("fly").disabled = !s.flying && (!s.runner || !s.in_use || !s.settings.pilots.length);
-  $("runner").hidden = s.runner;
+  $("runner").hidden = !!s.runner;
+  $("using").textContent = s.runner || "none found yet";
+  if (serverShown !== s.settings.server && document.activeElement !== $("server")) $("server").value = serverShown = s.settings.server;
   document.querySelectorAll("[data-device]").forEach(b => b.setAttribute("aria-pressed", b.dataset.device === s.settings.device));
   $("devnote").textContent = s.settings.device === "gpu" ? "Faster, but takes graphics memory from the game." : "Leaves the graphics card to the game.";
   $("add").disabled = s.settings.pilots.length >= 8;
@@ -174,6 +177,7 @@ async function look() {
 }
 $("fly").onclick = () => send("/api/fly", { on: !s.flying });
 $("install").onclick = () => send("/api/install-runner");
+$("ownform").onsubmit = e => { e.preventDefault(); send("/api/settings", { server: $("server").value }); };
 document.querySelectorAll("[data-device]").forEach(b => b.onclick = () => send("/api/settings", { device: b.dataset.device }));
 $("add").onclick = () => {
   const have = pilotsNow(), names = have.map(p => p.name.toUpperCase());
