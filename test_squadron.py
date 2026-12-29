@@ -1,0 +1,260 @@
+"""Checks without the game or a model: python test_squadron.py"""
+import hashlib, http.server, json, tempfile, threading, time, unittest, urllib.error, urllib.request
+from pathlib import Path
+
+import models, squadron
+from link import LinkError
+from orders import understand
+from pilots import Pilot, View, whose
+
+ME = {"id": 1, "name": "Wayfarer", "x": 0, "y": 0, "z": 0, "sector": 5, "sector_name": "Here", "hull": 100, "shield": 100}
+
+
+def state(at, ship=None, enemies=1, spend=0):
+    led = {"id": 2, "name": "Lancer", "x": 1, "y": 0, "z": 0, "sector": 5, "hull": 100, "armor": 100, "shield": 100,
+           "doing": "Following", "order": "Follow me", **(ship or {})}
+    foes = [{"id": 10 + i, "name": f"Raider {i}", "stance": "hostile", "x": 2 + i, "y": 0, "z": 0} for i in range(enemies)]
+    return View({"time": at, "player_ship": ME, "led_ships": [led], "player": {"you_may_spend": spend},
+                 "places": [{"sector": {"id": 5}, "ships": foes, "stations": []}]})
+
+
+class Link:
+    def __init__(self, refuse=()):
+        self.orders, self.refuse = [], refuse
+
+    def call(self, tool, **args):
+        if tool == "order":
+            self.orders.append(args["order"])
+            if args["order"] in self.refuse:
+                raise LinkError("no")
+        return {}
+
+
+class Squad:
+    talking_to = (None, 0)
+
+    def note(self, *_):
+        pass
+
+
+def pilot(role="wingman", refuse=()):
+    p = Pilot({"name": "RED", "role": role, "model": None, "instructions": ""}, Squad(), None)
+    p.link = Link(refuse)
+    return p
+
+
+class Reflexes(unittest.TestCase):
+    def test_retreat_and_return(self):
+        p = pilot()
+        p.reflexes(state(10, {"shield": 0, "armor": 30}), [])
+        p.reflexes(state(12, {"shield": 90, "armor": 30}), [])            # enemy still near: stays away
+        self.assertEqual(p.link.orders, ["retreat"])
+        p.reflexes(state(60, {"shield": 90, "armor": 30}, 0), [])
+        self.assertEqual(p.link.orders, ["retreat", "follow"])
+
+    def test_repairs_first_when_allowed_to_spend(self):
+        p = pilot()
+        p.reflexes(state(10, {"shield": 0, "hull": 50}), [])
+        p.reflexes(state(60, {"shield": 90, "hull": 50}, 0, spend=5000), [])
+        self.assertEqual(p.link.orders, ["retreat", "repair"])
+
+    def test_covers_player_then_follows_again(self):
+        p = pilot()
+        p.reflexes(state(10), [{"event": "player_under_fire"}])
+        p.reflexes(state(20, {"order": "Protect"}, 0), [])
+        self.assertEqual(p.link.orders, ["protect"])
+        p.reflexes(state(50, {"order": "Protect"}, 0), [])
+        self.assertEqual(p.link.orders, ["protect", "follow"])
+
+    def test_told_to_hold_stays_out(self):
+        p = pilot()
+        p.standing[2] = "hold"
+        p.reflexes(state(10, {"order": "Hold position"}), [{"event": "player_under_fire"}])
+        self.assertEqual(p.link.orders, [])
+
+    def test_miner_works_flees_and_goes_back(self):
+        p = pilot("miner")
+        p.reflexes(state(10, {"order": "Hold position", "doing": "Holding"}, 0), [])
+        p.reflexes(state(20, {"order": "Auto mining", "doing": "Mining"}), [{"event": "under_fire", "ship": 2}])
+        p.reflexes(state(60, {"order": "Retreat"}, 0), [])
+        self.assertEqual(p.link.orders, ["auto_mine", "retreat", "continue"])
+
+    def test_miner_told_to_hold_does_not_mine(self):
+        p = pilot("miner")
+        p.standing[2] = "hold"
+        p.reflexes(state(10, {"order": "Hold position"}, 0), [])
+        self.assertEqual(p.link.orders, [])
+
+    def test_trader_waits_for_money(self):
+        p = pilot("trader")
+        p.reflexes(state(10, {"order": "Hold position"}, 0), [])
+        self.assertEqual(p.link.orders, [])
+        p.reflexes(state(12, {"order": "Hold position"}, 0, spend=100), [])
+        self.assertEqual(p.link.orders, ["auto_trade"])
+
+    def test_guard_protects_unasked(self):
+        p = pilot("guard")
+        p.reflexes(state(10, {"order": "Hold position"}, 0), [])
+        self.assertEqual(p.link.orders, ["protect"])
+
+    def test_refused_work_is_not_asked_every_moment(self):
+        p = pilot("miner", ["auto_mine"])
+        for t in (10, 12, 14):
+            p.reflexes(state(t, {"order": "Hold position"}, 0), [])
+        self.assertEqual(p.link.orders, ["auto_mine"])
+
+
+class WhoseLine(unittest.TestCase):
+    CREW = {"BLUE": {"helper": False, "leads": ["Kestrel"]}, "NOVA": {"helper": True, "leads": []}, "RED": {"helper": False, "leads": ["Lancer"]}}
+
+    def takers(self, text, unclear="RED", lately=None):
+        return {n for n in self.CREW if whose(text, n, self.CREW, "you" if n == unclear else unclear, lately)}
+
+    def sure(self, text, unclear="RED"):
+        return {n for n in self.CREW if whose(text, n, self.CREW, "you" if n == unclear else unclear) is True}
+
+    def test_all(self):
+        self.assertEqual(self.takers("Everyone, follow me"), {"RED", "BLUE"})
+        self.assertEqual(self.takers("form up on me"), {"RED", "BLUE"})
+        self.assertEqual(self.sure("form up on me"), {"RED"})
+
+    def test_misheard_name_ship_and_question(self):
+        self.assertEqual(self.takers("Blew, hold here"), {"BLUE"})
+        self.assertEqual(self.takers("Kestrel, dock"), {"BLUE"})
+        self.assertEqual(self.takers("where can I sell my ore?"), {"NOVA"})
+        self.assertEqual(self.takers("how are you holding up?", lately="BLUE"), {"BLUE"})
+
+    def test_somebody_always_answers(self):
+        for text in ("hm", "stop", "what is that?", "dock at the outpost"):
+            for unclear in ("RED", "BLUE", "NOVA", None):
+                self.assertTrue(self.takers(text, unclear), (text, unclear))
+
+
+class Sentences(unittest.TestCase):
+    STATUS = {"ships": ["Lancer", "Kestrel"], "enemies": ["RJK Reaper 7"], "stations": ["Rest Outpost"]}
+
+    def test_split(self):
+        said = []
+        found = understand("RED, Lancer cover me and Kestrel stay", self.STATUS, lambda s: said.append(s) or "protect")
+        self.assertEqual(([f[0] for f in found], said), (["Lancer", "Kestrel"], ["cover me", "stay"]))
+
+    def test_how_asks(self):
+        self.assertEqual(understand("RED, how is your ship?", self.STATUS, lambda s: "repair")[0][1], "talk")
+        self.assertEqual(understand("how about you follow me", self.STATUS, lambda s: "follow")[0][1], "follow")
+
+
+def reading(total=32, free=20, game=None, vtotal=16, vused=2):
+    return {"game": game, "ram": {"total": total, "free": free, "models": 0}, "vram": {"total": vtotal, "used": vused, "models": 0}}
+
+
+class Advice(unittest.TestCase):
+    def pick(self, *a, device="cpu", seen=None, tested=None, **k):
+        rows = [dict(r, here=False) for r in models.listing(tested) if r["repo"]]
+        a = models.recommend(reading(*a, **k), seen or {}, rows, device)
+        return a["pick"], a["fits"]
+
+    def test_roomy_and_small(self):
+        self.assertEqual(self.pick(32, 20)[0], "qwen3.5-2b")
+        self.assertEqual(self.pick(32, 20)[1]["qwen3.5-2b"], "now")
+        self.assertEqual(self.pick(32, 9)[1]["qwen3.5-2b"], "close")
+        self.assertEqual(self.pick(16, 9)[0], "qwen3-0.6b")
+        self.assertIsNone(self.pick(8, 4)[0])
+
+    def test_the_running_game_is_not_counted_twice(self):
+        self.assertEqual(self.pick(32, 4, game={"ram": 8.0, "vram": 4.0})[1]["qwen3.5-2b"], "now")
+
+    def test_own_measurement_counts(self):
+        self.assertEqual(self.pick(32, 25, tested={"Qwen3.5-4B-Q4_K_M.gguf": {"right": 39, "of": 40, "seconds": 0.4}})[0], "qwen3.5-4b")
+
+    def test_full_card(self):
+        self.assertEqual(self.pick(32, 20, vused=14, device="gpu")[1]["qwen3.5-2b"], "close")
+
+
+class Fetching(unittest.TestCase):
+    DATA = bytes(range(256)) * 4000
+
+    def setUp(self):
+        data, self.asked = self.DATA, []
+
+        class Files(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(page):
+                start = int((page.headers.get("Range") or "bytes=0-")[6:-1])
+                self.asked.append(start)
+                page.send_response(206 if start else 200)
+                page.send_header("Content-Length", str(len(data) - start))
+                page.end_headers()
+                page.wfile.write(data[start:])
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Files)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.folder = tempfile.TemporaryDirectory()
+        self.model = {"id": "x", "repo": "a/b", "file": "x.gguf", "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.folder.cleanup()
+
+    def fetch(self, **change):
+        d = models.Download({**self.model, **change}, f"http://127.0.0.1:{self.server.server_port}", self.folder.name)
+        d.run()
+        return d
+
+    def test_goes_on_where_it_stopped(self):
+        (Path(self.folder.name) / "x.gguf.part").write_bytes(self.DATA[:1000])
+        d = self.fetch()
+        self.assertTrue(d.finished, d.error)
+        self.assertEqual(self.asked, [1000])
+        self.assertEqual((Path(self.folder.name) / "x.gguf").read_bytes(), self.DATA)
+
+    def test_wrong_file_is_thrown_away(self):
+        d = self.fetch(sha256="0" * 64)
+        self.assertFalse(d.finished)
+        self.assertEqual(list(Path(self.folder.name).iterdir()), [])
+
+
+class PageRules(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        cls.squad = squadron.Squad(Path(cls.folder.name) / "s.json")
+        cls.squad.reading = cls.squad.gauge.read()
+        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), None)
+        cls.port = cls.server.server_port
+        cls.server.RequestHandlerClass = squadron.handler(cls.squad, cls.port)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.folder.cleanup()
+
+    def ask(self, path, body=None, **headers):
+        data = None if body is None else json.dumps(body).encode()
+        try:
+            with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data, headers), timeout=10) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    def test_other_websites_are_refused(self):
+        self.assertEqual(self.ask("/api/state")[0], 200)
+        self.assertEqual(self.ask("/api/state", Host="evil.example")[0], 403)
+        self.assertEqual(self.ask("/api/fly", {"on": True})[0], 403)
+        self.assertEqual(self.ask("/../squadron.py")[0], 404)
+
+    def test_settings_are_checked_and_kept(self):
+        ok = {"X-Squadron": "1"}
+        red = {"name": "RED", "role": "guard", "instructions": "Be brief."}
+        self.assertEqual(self.ask("/api/settings", {"pilots": [red, dict(red, name="red ")]}, **ok)[0], 400)
+        self.assertEqual(self.ask("/api/settings", {"pilots": [dict(red, role="king")]}, **ok)[0], 400)
+        self.assertEqual(self.ask("/api/settings", {"pilots": [red], "phrases": [["tally ho", "attack"], ["x", "nonsense"]]}, **ok)[0], 200)
+        again = squadron.Squad(Path(self.folder.name) / "s.json").settings
+        self.assertEqual((again["pilots"][0]["role"], again["phrases"]), ("guard", [["tally ho", "attack"]]))
+
+
+if __name__ == "__main__":
+    unittest.main()

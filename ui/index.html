@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Squadron</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div><h1>Squadron</h1><p id="where"></p></div>
+  <button id="fly" class="big"></button>
+</header>
+<p id="notice" role="alert" hidden></p>
+<main>
+<section aria-labelledby="h-pc">
+  <h2 id="h-pc">What this PC has left</h2>
+  <div id="gauges"></div>
+  <p id="advice" class="say"></p>
+</section>
+<section aria-labelledby="h-models">
+  <h2 id="h-models">Model</h2>
+  <p>One model is loaded once and shared by every pilot, so a bigger squadron needs no more memory.</p>
+  <div id="runner" class="todo" hidden><p>The program that runs the models (llama.cpp) is not on this PC yet. winget, Windows' own installer, fetches it.</p><button id="install">Install llama.cpp</button></div>
+  <div id="models"></div>
+  <div class="row"><span id="dev">Run it on the</span>
+    <div class="switch" role="group" aria-labelledby="dev"><button data-device="cpu">Processor</button><button data-device="gpu">Graphics card</button></div>
+    <span id="devnote" class="dim"></span></div>
+</section>
+<section aria-labelledby="h-pilots">
+  <h2 id="h-pilots">Pilots</h2>
+  <div id="pilots"></div>
+  <button id="add">Add a pilot</button>
+</section>
+<section aria-labelledby="h-words">
+  <h2 id="h-words">Your own words</h2>
+  <p>When a pilot takes a sentence the wrong way, teach it here. Every pilot learns it.</p>
+  <div id="phrases"></div>
+  <form id="teach" class="row"><input id="phrase" maxlength="120" placeholder="tally ho" aria-label="What you say"><span>means</span><select id="order" aria-label="The order"></select><button>Teach</button></form>
+</section>
+<section aria-labelledby="h-radio">
+  <h2 id="h-radio">Radio</h2>
+  <ol id="radio" tabindex="0" aria-label="What was said and ordered"></ol>
+</section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

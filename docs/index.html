@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Squadron: local AI pilots for Galaxy Unwritten</title>
+<meta name="description" content="Checks what Galaxy Unwritten leaves free on your PC, picks and downloads a local AI model that fits, and flies a whole squadron with it.">
+<meta property="og:title" content="Squadron: local AI pilots for Galaxy Unwritten">
+<meta property="og:description" content="One small model on your own PC flies a whole squadron. Free, offline, no account.">
+<meta property="og:image" content="https://iladin.github.io/galaxy-unwritten-squadron/in-game.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#13242f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2313242f'/%3E%3Cpath d='M16 5l5 9H11z' fill='%23ff7a70'/%3E%3Cpath d='M8 17l5 9H3z' fill='%236fb4ff'/%3E%3Cpath d='M24 17l5 9H19z' fill='%236fe08f'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><b>Squadron</b><a href="#pilots">Pilots</a><a href="#start">Set up</a><a href="https://github.com/iladin/galaxy-unwritten-squadron">GitHub</a></nav>
+<header>
+  <h1>Your own AI squadron, on the memory the game leaves over</h1>
+  <p>Squadron measures what Galaxy Unwritten uses on your PC, downloads a local AI model that fits beside it, and flies up to eight AI companions with that one model. It is free, and it works offline once the model is there.</p>
+</header>
+<section id="fit" aria-labelledby="fit-h">
+  <h2 id="fit-h">What fits beside the game?</h2>
+  <div id="picks">
+    <fieldset><legend>Memory in your PC</legend><div class="switch" id="ram"></div></fieldset>
+    <label for="other">Used by Windows and other programs: <output id="othersay"></output><input type="range" id="other" min="3" max="24" step="0.5" value="7"></label>
+  </div>
+  <div id="bar" role="img"></div>
+  <div id="key"></div>
+  <p id="say" aria-live="polite"></p>
+  <p class="dim">These are the tool's own rules. It takes 8 GB for the game until it has measured yours.</p>
+</section>
+
+<section id="pilots">
+  <h2>One model, many pilots</h2>
+  <p>The model is loaded once. Each extra pilot adds about 30 MB, and an order to everybody is worked out once for all of them. Each pilot has its own name, role and instructions, and can use a different model if you have the memory.</p>
+  <div class="roles">
+    <div style="--c:#ff7a70"><h3>Wingman</h3><p>Follows your orders, covers you when you are shot at, breaks off when hurt.</p></div>
+    <div style="--c:#6fb4ff"><h3>Bodyguard</h3><p>Stays on you and fights whoever threatens you, without being told.</p></div>
+    <div style="--c:#6fe08f"><h3>Miner</h3><p>Mines and sells on its own, runs from raiders and goes back to work.</p></div>
+    <div style="--c:#ffce5c"><h3>Trader</h3><p>Trades on its own with what you let it spend, and runs from raiders.</p></div>
+    <div style="--c:#c79bff"><h3>Helper</h3><p>Answers questions about the game from its own handbook.</p></div>
+  </div>
+  <figure><img src="in-game.png" width="1280" height="512" alt="The game's AI companions page with RED, BLUE, NOVA and GREEN connected. The talk panel shows orders to everyone and their answers."><figcaption>Four pilots on one Qwen3.5 2B model, in a test game.</figcaption></figure>
+</section>
+
+<section class="two">
+  <div><h2>It shows you where to click</h2><p>You take the first companion on board yourself. From then on Squadron can light the next button on the game's own screen, and its page ticks off each pilot as it comes on board, connects and gets ships.</p>
+  <p>The game has no way for a program to press those buttons, so the clicks stay yours.</p></div>
+  <figure><img src="show-me.png" width="960" height="360" loading="lazy" alt="The game's screen dimmed, with the + Companion button lit and a note: Press here for BLUE, then check the name at the top."></figure>
+</section>
+
+<section class="two">
+  <figure><img src="tool.png" width="2210" height="1150" loading="lazy" alt="Squadron's page with bars for memory and graphics memory, and the list of models with Test, Use and Download buttons"></figure>
+  <div><h2>Everything on one page</h2>
+  <ul><li>Memory, graphics memory and processor use of the game, live</li><li>Models that fit, with a checked download</li><li>A 40-order test for any model, run on your own PC</li><li>Instructions for each pilot, and a box to try them without the game</li><li>Your own phrases: teach it that “tally ho” means attack</li><li>The radio log: what was said, ordered and refused</li></ul>
+  <p>The page is only reachable from your own PC, and nothing you say leaves it.</p></div>
+</section>
+
+<section id="start">
+  <h2>Set up</h2>
+  <p>You need Windows, the Steam version of the game and <a href="https://www.python.org/downloads/">Python 3.9 or newer</a>.</p>
+  <ol>
+    <li><a href="https://github.com/iladin/galaxy-unwritten-squadron/archive/refs/heads/main.zip">Download Squadron</a>, unzip it and double-click <code>start-squadron.bat</code>. Its page opens in your browser.</li>
+    <li>Press <b>Install llama.cpp</b> if the page asks for it, then <b>Download</b> on the recommended model.</li>
+    <li>Pick your pilots' names and roles, and press <b>Launch</b>.</li>
+    <li>In the game press <kbd>P</kbd>, open <b>AI companions</b>, type <code>RED</code>, press <b>Take on board</b> and entrust it a ship. The page guides you through the others.</li>
+  </ol>
+  <h3>Tested, and not yet</h3>
+  <p>Tested with game version 1.1.0 in the mod kit's test game, on a Ryzen 9 9900X with 32 GB. Not tested yet: a long session in a normal game, voice, the effect on frame rate, mining and trading runs, running the model on the graphics card, and llama.cpp from winget.</p>
+</section>
+<footer><p>A fan project, not affiliated with the makers of Galaxy Unwritten. Also here: <a href="https://iladin.github.io/galaxy-unwritten-ai-pilot/">RED</a>, <a href="https://iladin.github.io/galaxy-unwritten-last-human/">The Last Human</a>, <a href="https://iladin.github.io/galaxy-unwritten-telemetry/">Telemetry</a>.</p></footer>
+<script src="site.js"></script>
+</body>
+</html>

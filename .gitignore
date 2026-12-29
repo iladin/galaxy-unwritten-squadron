@@ -1,0 +1,6 @@
+models/*
+!models/README.txt
+recordings/
+squadron.json
+engine-*.log
+__pycache__/

@@ -1,0 +1,11 @@
+{
+  "id": "SquadronRig",
+  "name": "Squadron Rig (test only)",
+  "version": "1.0",
+  "author": "",
+  "description": "Test rig for the squadron manager: four ships to entrust, and raiders on a timer. Safe to delete.",
+  "format": 2,
+  "game_version": "1.1.0",
+  "order": 100,
+  "enabled": false
+}

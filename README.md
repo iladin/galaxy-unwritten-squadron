@@ -1,0 +1,76 @@
+# Squadron: local AI pilots for Galaxy Unwritten
+
+**[Website](https://iladin.github.io/galaxy-unwritten-squadron/)**
+
+Squadron measures what Galaxy Unwritten uses on your PC, recommends and downloads a local AI model that fits beside it, and
+flies up to eight of the game's AI companions with that one model. No account, no cloud.
+
+![Four AI companions connected in the game, each leading its ships and answering](docs/in-game.png)
+
+## Set up
+
+You need Windows, the Steam version of the game and [Python 3.9 or newer](https://www.python.org/downloads/).
+
+1. [Download Squadron](https://github.com/iladin/galaxy-unwritten-squadron/archive/refs/heads/main.zip), unzip it and double-click
+   `start-squadron.bat`. Its page opens in your browser. Keep the window open while you play.
+2. Press **Install llama.cpp** if the page asks for it. Unsloth Studio's copy is found by itself. Then download the recommended model.
+   Models kept by [RED](https://github.com/iladin/galaxy-unwritten-ai-pilot) or
+   [The Last Human](https://github.com/iladin/galaxy-unwritten-last-human) in a folder next to this one are used too.
+3. Pick names, roles and instructions, try them with **Try it**, and press **Launch**.
+4. In the game press P, open **AI companions**, type `RED`, press **Take on board** and entrust it a ship. For the next ones,
+   **Show me in the game** lights the button to press. The game lets no program press it for you.
+
+## Roles
+
+| Role | By itself |
+|---|---|
+| Wingman | covers you when you are shot at, breaks off when hurt |
+| Bodyguard | protects you all the time |
+| Miner | mines and sells, runs from raiders, goes back to work |
+| Trader | trades, once you raise **What they may spend** in the game |
+| Helper | answers questions from the game's handbook. Take it on with **+ Helper** in the game |
+
+Every role except the helper also takes your orders: "Everyone, protect me", "BLUE, hold your position", "Kestrel, dock at the outpost".
+An order you give stands until you say "back to work". No pilot can fly your own ship.
+
+## How the model is shared
+
+- The model is loaded once, in one `llama-server` on the processor. A second pilot adds about 30 MB, not another model.
+- An order that several pilots hear is worked out once.
+- A pilot can have a model of its own. That one is loaded beside the shared one and needs its own memory.
+- The model only picks one of 14 orders or writes a short answer. Ships, targets and reflexes are plain code, so they never wait for it.
+
+## How a model is recommended
+
+The game's memory is measured while it runs and the highest value is remembered (8 GB is assumed until then). 1.5 GB is kept free. Of the
+models that fit, the one that understood most of 40 test orders wins:
+
+| Model | Orders understood | Needs |
+|---|---|---|
+| Qwen3.5 2B | 36 of 40, 0.13 s each | 1.6 GB |
+| Qwen3 0.6B | 30 of 40 | 1.0 GB |
+| Qwen3.5 0.8B, 4B, 9B | not measured yet | 1.2, 3.0, 5.7 GB |
+
+Measured on a Ryzen 9 9900X, 6 threads. **Test** on the page measures a model on your PC, and your result then counts for the
+recommendation. Any chat model in GGUF form works: put it into `models`.
+
+## Privacy
+
+The page answers only to this PC and refuses requests from other websites. What you say is kept in `recordings/` here and sent nowhere.
+The internet is used only for downloads you start, and each model is checked against its known checksum.
+
+## Not tested yet
+
+Tested with game version 1.1.0 in the mod kit's test game: four pilots at once, orders, a raid, questions. Not tested: a long session in a
+normal game, voice, the effect on frame rate, mining and trading runs, running the model on the graphics card, and llama.cpp from winget.
+
+## For developers
+
+No packages to install. `python test_squadron.py` runs the checks without the game or a model, `python bench.py models\*.gguf --show`
+compares models. `test-rig/SquadronRig` is the mod used for test games with `gu_modder play`.
+
+A fan project, not affiliated with the makers of Galaxy Unwritten.
+
+## License
+
+[MIT](LICENSE). Galaxy Unwritten, llama.cpp and the AI models belong to their makers and have their own terms.
