@@ -32,10 +32,23 @@ You need Windows, the Steam version of the game and [Python 3.9 or newer](https:
 | Bodyguard | protects you all the time |
 | Miner | mines and sells, runs from raiders, goes back to work |
 | Trader | trades, once you raise **What they may spend** in the game |
+| Mission crew | takes jobs from the mission boards and flies them for you with ships that have nothing to do. The pay is yours |
 | Helper | answers questions from the game's handbook. Take it on with **+ Helper** in the game |
 
 Every role except the helper also takes your orders: "Everyone, protect me", "BLUE, hold your position", "Kestrel, dock at the outpost".
 An order you give stands until you say "back to work". No pilot can fly your own ship.
+
+### Missions that do themselves
+
+**Thanks to Rust**, who asked: "could you do this with missions? i dont really want to do the missions".
+
+1. Add a pilot with the role **Mission crew** and press **Launch**.
+2. In the game press P, open **AI companions**, take on a companion of the same name, and switch on **BRAIN**. The game lets only a companion with BRAIN fly missions.
+3. Switch on **The whole company**, or entrust it a few armed ships. It uses only ships that hold position or wait in a dock.
+
+It takes Easy and Normal jobs that the game says a ship can finish alone: deliveries, patrols, and fights in the sector you are in
+(the game lets nobody attack a mission's target while you are elsewhere). It leaves two of your five mission places
+to you. Surveys, escorts, target practice, mining, jobs that need something picked up by hand, and deliveries of goods that must be bought first, stay on the board. A failed job costs standing, as it does for you.
 
 ## How the model is shared
 

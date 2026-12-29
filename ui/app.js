@@ -129,7 +129,7 @@ function drawCrew() {
     const c = s.crew[i], p = s.settings.pilots[i];
     if (!c) return;
     const helper = p.role === "helper", steps = [["On board in the game", c.aboard], ["Connected", c.connected]];
-    if (!helper) steps.push([c.ships.length ? `Leads ${c.ships.map(x => x.name).join(", ")}` : "Has ships", c.ships.length > 0]);
+    if (!helper) steps.push([c.ships.length > 6 ? `Leads ${c.ships.length} ships` : c.ships.length ? `Leads ${c.ships.map(x => x.name).join(", ")}` : "Has ships", c.ships.length > 0]);
     let next = "", light = null;
     if (!s.pc.game) next = "Start the game and load your save.";
     else if (c.wrong_kind) next = helper ? `In the game ${p.name} is a pilot. Switch on "Your helper" for it there.` : `In the game ${p.name} is the helper. Pick the role Helper here, or take on a companion with that name.`;
@@ -138,7 +138,7 @@ function drawCrew() {
       if (lit) light = "board";
     } else if (!s.flying) next = "Ready. Press Launch at the top.";
     else if (!c.connected) next = c.status;
-    else if (!helper && !c.ships.length) { next = `On the AI companions page pick ${p.name}, tick its ships and press Entrust.`; light = "ships"; }
+    else if (!helper && !c.ships.length) { next = p.role === "missions" ? `On the AI companions page pick ${p.name}, switch on BRAIN, and switch on The whole company or entrust it some ships.` : `On the AI companions page pick ${p.name}, tick its ships and press Entrust.`; light = "ships"; }
     else if (c.status !== "In the game") next = c.status;
     card.querySelector(".crew").replaceChildren(h("ol.steps", {}, ...steps.map(([t, done]) => h("li", { className: done ? "done" : "" }, t))),
       next && h("div.next", {}, h("p", {}, next), light && h("button", { onclick: () => send("/api/show", { name: p.name, what: light }) }, "Show me in the game")) || "");
@@ -159,7 +159,7 @@ function drawRest() {
   const last = s.radio.length ? s.radio[s.radio.length - 1].n : 0;
   if (last !== lastLine) {
     lastLine = last;
-    const words = { player: "orders", reflex: "on its own", refused: "refused", unsaid: "not said", failed: "problem", joined: "joined the game", loading: "loading" };
+    const words = { player: "orders", reflex: "on its own", refused: "refused", job: "mission", unsaid: "not said", failed: "problem", joined: "joined the game", loading: "loading" };
     $("radio").replaceChildren(...(s.radio.length ? s.radio.map(r => h("li", { className: r.kind === "said" ? "" : "order" }, h("time", {}, r.at),
       h("b", { style: `--c:${r.who && r.who !== "You" ? colour(r.who) : "var(--text)"}` }, r.who || "Squadron"), h("span", {}, r.kind === "said" ? r.text : `${words[r.kind] || r.kind}${r.text ? `: ${r.text}` : ""}`)))
       : [h("li", {}, "Nothing yet. What you and your pilots say appears here.")]));

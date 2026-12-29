@@ -17,6 +17,10 @@ ROLES = {
         "name": "Trader", "does": "Trades on its own with what you let it spend, and runs from raiders.",
         "instructions": "You are cheerful and always thinking about the next deal.",
         "hello": "Let's make some money.", "idle": "trade"},
+    "missions": {
+        "name": "Mission crew", "does": "Takes jobs from the mission boards and flies them for you. The pay is yours. Needs BRAIN switched on in the game.",
+        "instructions": "You run the mission crew. You are brisk, dry and pleased with yourself, and you want the player to enjoy flying and never do paperwork.",
+        "hello": "I take the missions from here. You just fly.", "idle": None},
     "helper": {
         "name": "Helper", "does": "Answers questions about the game from its own handbook and lights the page on your screen.",
         "instructions": "You are friendly and exact.",

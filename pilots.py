@@ -1,6 +1,7 @@
 """A pilot: one companion of the player's in the game. Fast reflexes are plain code; the shared model only understands and talks."""
 import concurrent.futures, difflib, queue, re, threading, time, urllib.error
 
+from jobs import Jobs, idle_for
 from link import LinkError, PilotLink, Released
 from orders import understand, words
 from roles import ROLES
@@ -134,6 +135,7 @@ class Pilot(threading.Thread):
         self.escorting = set()  # ships sent to cover the player by reflex
         self.player_hit = None
         self.rest = {}          # ship id -> game time before which a refused reflex is not tried again
+        self.jobs = Jobs(self.job_order, lambda: self.link.call("missions"), self.say) if self.setup["role"] == "missions" else None
         self.thinking = []      # (future, what was said, how sure it is mine, when)
 
     @property
@@ -158,6 +160,8 @@ class Pilot(threading.Thread):
                     self.watch()
                 except (LinkError, OSError, RuntimeError) as problem:
                     self.status = self.trouble = str(problem)
+                    if "already" in self.trouble and self.trouble.startswith("Another AI"):       # also after a crash: the game keeps the seat
+                        self.status = self.trouble = f"{self.trouble}. If no other AI plays it, press Disconnect under {self.setup['name']} on the game's AI companions page."
                     if self.link and self.link.proc.poll() is not None:
                         self.link = None
                     self.stop.wait(4)
@@ -186,7 +190,11 @@ class Pilot(threading.Thread):
             events = self.link.call("wait", seconds=0.2 if busy else 2).get("events", [])
             view = self.view = View(self.link.call("state")["state"])
             self.ships = [{"name": s["name"], "doing": s.get("doing") or s.get("order") or "", "hull": s.get("hull"), "shield": s.get("shield")} for s in view.led]
-            if not self.helper:
+            if self.jobs:
+                mine = {m.get("ship") for m in self.jobs.mine}            # an order to all of them is for these, not for the whole company
+                view.led = [s for s in view.led if s["id"] in mine or s["id"] in self.jobs.crew or idle_for(s) is not None or s["id"] in self.standing]
+                self.do_jobs(view, events)
+            elif not self.helper:
                 self.reflexes(view, events)
             while not self.asks.empty():
                 try:
@@ -234,6 +242,32 @@ class Pilot(threading.Thread):
         text = f"{ship['name']}: {do}{' ' + target['name'] if target else ''}"
         self.squad.note(self.setup["name"], "refused" if problem else why, f"{text} ({reason(problem)})" if problem else text)
         return problem
+
+    # --- jobs from the mission boards --------------------------------------------------------------------------
+
+    def job_order(self, **what):
+        """-> None if the game took it, else its reason."""
+        try:
+            self.link.call("order", **what)
+        except Released:
+            raise
+        except LinkError as problem:
+            self.squad.note(self.setup["name"], "refused", f"{what['order']}: {reason(str(problem))}")
+            return str(problem)
+        self.squad.note(self.setup["name"], "job", f"{what['order']} {what.get('id', what.get('station', ''))}")
+
+    def do_jobs(self, view, events):
+        try:
+            self.jobs.news(events)
+            self.jobs.look(view.time, [s for s in view.led if s["id"] not in self.standing], (view.me or {}).get("sector_name"))
+        except Released:
+            raise
+        except LinkError as problem:
+            self.squad.note(self.setup["name"], "failed", str(problem))
+        if not self.jobs.brain:
+            self.status = f"Switch on BRAIN for {self.setup['name']} on the game's AI companions page: only then may it fly missions."
+            return
+        self.status = f"In the game: {self.jobs.done} jobs done, {len(self.jobs.mine)} under way"
 
     # --- reflexes: no model, every couple of seconds -----------------------------------------------------------
 

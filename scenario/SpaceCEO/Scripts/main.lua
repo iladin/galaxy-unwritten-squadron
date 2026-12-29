@@ -8,11 +8,11 @@ local NAMES = { Orion = "the Orion Free Worlds", Caldera = "the Caldera Syndicat
 
 -- the 41: { hull, how many, job }
 local ROSTER = {
-  { "HelionSunbreaker", 2, "guard" }, { "Lancer", 5, "guard" }, { "HelionFlarestrike", 1, "guard" }, { "Kestrel", 1, "pip" },
+  { "HelionSunbreaker", 2, "ready" }, { "Lancer", 5, "guard" }, { "HelionFlarestrike", 1, "guard" }, { "Kestrel", 1, "pip" },
   { "Aurora", 6, "trade" }, { "Mule", 4, "trade" }, { "HelionDawnrunner", 4, "trade" },
   { "Termite", 4, "mine" }, { "HelionAstrolabe", 2, "mine" }, { "HelionRayharvest", 2, "mine" },
   { "HelionSunskipper", 3, "contract" }, { "HelionDawnlance", 2, "contract" },
-  { "MuleC", 3, "build" }, { "HelionBrightspear", 2, "patrol" },
+  { "MuleC", 3, "build" }, { "HelionBrightspear", 2, "bounty" },
 }
 local HIRES = { { "Mule", "trade" }, { "Termite", "mine" }, { "Aurora", "trade" }, { "HelionDawnrunner", "trade" }, { "HelionAstrolabe", "mine" } }
 local MOST_SHIPS = 80                       -- the company stops buying ships here, for the frame rate's sake
@@ -45,7 +45,7 @@ local function put_to_work(id, job)
   local me = game.ship()
   if job == "trade" or job == "mine" then return game.order(id, job) end
   if (job == "guard" or job == "pip") and me then return game.order{ ship = id, kind = "protect", target = me.id } end
-  if job == "patrol" then return game.order{ ship = id, kind = "patrol", sector = store.home } end
+  if job == "ready" then return game.order(id, "hold") end        -- free for a Squadron pilot, who flies the game's own missions with them
   return true
 end
 
@@ -65,7 +65,7 @@ local function keep_working(ships)
   for id, job in pairs(store.jobs) do
     local s = ships[id]
     if not s then gone[#gone + 1] = id
-    elseif not s.flown and not s.busy and (s.order == "none" or s.order == "hold") and job ~= "contract" and job ~= "build" then
+    elseif not s.flown and not s.busy and (s.order == "none" or s.order == "hold") and job ~= "contract" and job ~= "build" and job ~= "bounty" and job ~= "ready" then
       put_to_work(s.id, job)
     elseif (job == "guard" or job == "pip") and me and store.guarding ~= me.id then put_to_work(s.id, job) end
   end
@@ -78,7 +78,7 @@ local function keep_working(ships)
   end
 end
 
-local HULL_FOR = { guard = "Lancer", trade = "Mule", mine = "Termite", contract = "HelionSunskipper", build = "MuleC", patrol = "HelionBrightspear" }
+local HULL_FOR = { guard = "Lancer", trade = "Mule", mine = "Termite", contract = "HelionSunskipper", build = "MuleC", bounty = "HelionBrightspear", ready = "HelionSunbreaker" }
 
 -- sectors -------------------------------------------------------------------------------------------------------------
 
@@ -133,7 +133,8 @@ local function contracts(ships)
         news(("Contract done: %s delivered to %s for %s Cr."):format(s.name, c.name, money(c.pay)))
       elseif c and not s.busy and (c.tries or 0) < 5 then       -- it had not left the last dock yet and dropped the order
         c.tries = (c.tries or 0) + 1
-        game.order{ ship = s.id, kind = "dock", station = c.station }
+        -- a ship may keep dropping it while it sits in the dock; an order to fly to the sector gets it out
+        if not game.order{ ship = s.id, kind = "move", sector = c.sector, x = 0, y = 0 } then game.order{ ship = s.id, kind = "dock", station = c.station } end
       elseif not c or not s.busy or game.time() > c.till then
         local to                                       -- the one of four that is nearest to the middle of the map
         for _ = 1, 4 do
@@ -147,6 +148,44 @@ local function contracts(ships)
       end
     end
   end
+end
+
+-- bounties: two corvettes hunt pirates that turn up in a sector of the empire, and are paid when the last one is down. The far
+-- fights are the game's own. (Rust's idea: missions that do themselves.) ----------------------------------------------------
+
+local function bounties(ships, owned)
+  local crew = {}
+  for id, job in pairs(store.jobs) do if job == "bounty" and ships[id] and not ships[id].flown then crew[#crew + 1] = ships[id] end end
+  local b = store.bounty
+  if b then
+    if b.left <= 0 then
+      game.give_credits(b.pay)
+      store.done_bounties = store.done_bounties + 1
+      store.bounty = nil
+      news(("Bounty paid: %s Cr for clearing %s."):format(money(b.pay), b.name))
+    elseif game.time() > b.till then store.bounty = nil
+    else
+      for _, s in ipairs(crew) do
+        if not s.busy then
+          if s.sector ~= b.sector then game.order{ ship = s.id, kind = "move", sector = b.sector, x = b.x, y = b.y }
+          else for foe in pairs(b.foes) do if game.order{ ship = s.id, kind = "attack", target = tonumber(foe) } then break end end end
+        end
+      end
+    end
+    return
+  end
+  for _, s in ipairs(crew) do                      -- between two bounties they watch the home sector
+    if not s.busy and s.order ~= "patrol" then game.order{ ship = s.id, kind = "patrol", sector = store.home } end
+  end
+  if #crew == 0 or #owned == 0 or game.time() < store.next_bounty then return end
+  local o = owned[math.random(#owned)]
+  b = { sector = o.id, name = o.name, x = math.random(-25, 25), y = math.random(-25, 25), foes = {}, left = 0, till = game.time() + minutes(30), pay = 150000 + 10000 * math.random(0, 15) }
+  for i = 1, 2 do
+    local id = game.spawn_ship{ faction = "Ashen", class = "Reaper", sector = o.id, x = b.x + i, y = b.y }
+    if id then b.foes[tostring(id)] = true; b.left = b.left + 1 end
+  end
+  store.next_bounty = game.time() + minutes(6)
+  if b.left > 0 then store.bounty = b end
 end
 
 -- the builders: one flies to a sector, works there for a minute, and opens a branch office. In space that nobody holds
@@ -423,8 +462,8 @@ local function report()
   game.window{ id = "desk", title = "ODILE's report", width = 620, content = {
     { type = "text", text = line(), size = "large" },
     { type = "text", text = ("Last %d hours: %s Cr in, %s Cr out. The empire pays us %s Cr a minute."):format(f.hours, money(f.income), money(f.expenses), money(store.dividend or 0)) },
-    { type = "text", text = ("%d traders, %d miners, %d on contracts (%d done), %d builders (%d branch offices), %d guards and patrols."):format(
-      jobs.trade or 0, jobs.mine or 0, jobs.contract or 0, store.done_contracts, jobs.build or 0, store.open or 0, (jobs.guard or 0) + (jobs.patrol or 0)) },
+    { type = "text", text = ("%d traders, %d miners, %d on contracts (%d done), %d on bounties (%d done), %d builders (%d branch offices), %d guards, %d ready for missions."):format(
+      jobs.trade or 0, jobs.mine or 0, jobs.contract or 0, store.done_contracts, jobs.bounty or 0, store.done_bounties, jobs.build or 0, store.open or 0, jobs.guard or 0, jobs.ready or 0) },
     { type = "text", text = ("Sectors settled: %d, signed over to us: %d. Pip rescued %d times, %d of them by you."):format(store.settled, store.taken, store.rescued, store.in_person) },
     { type = "separator" },
     { type = "toggle", id = "fight", text = "ODILE may take over the other powers", value = store.fight },
@@ -442,7 +481,7 @@ game.on("start", function()
   local s = game.sector("head_office") or game.sector()
   if not store.jobs then
     for k, v in pairs{ jobs = {}, replace = {}, contracts = {}, building = {}, offices = {}, pressure = {}, signed = {}, lost = 0, hired = 0, sent = 0, spent = 0,
-      taken = 0, rescued = 0, in_person = 0, done_contracts = 0, settled = 0, occupied = {}, holding = 0, owned = 1, all = 1, last_sector = 0, next_war = WAR_FROM, next_hire = 900, next_trouble = 300,
+      taken = 0, rescued = 0, in_person = 0, done_contracts = 0, done_bounties = 0, next_bounty = 240, settled = 0, occupied = {}, holding = 0, owned = 1, all = 1, last_sector = 0, next_war = WAR_FROM, next_hire = 900, next_trouble = 300,
       fight = true, grow = true, home = s.id, queue = {} } do store[k] = v end
     for _, r in ipairs(ROSTER) do for _ = 1, r[2] do table.insert(store.queue, { r[1], r[3] }) end end
     say("Good morning, pilot. I am ODILE, the CEO. I have 41 ships, a plan for the galaxy, and no work for you at all. Go and fly. Control and E shows you how we are doing.")
@@ -465,6 +504,8 @@ end)
 local function foe_down(ev)
   local r = store.rescue
   if r and r.foes[tostring(ev.ship)] then r.foes[tostring(ev.ship)] = nil; r.left = r.left - 1 end
+  local b = store.bounty
+  if b and b.foes[tostring(ev.ship)] then b.foes[tostring(ev.ship)] = nil; b.left = b.left - 1 end
   if store.war and ev.owner == store.war and ev.killer == US then press(ev.sector, 3); store.kills = (store.kills or 0) + 1 end
 end
 game.on("ship_destroyed", foe_down)
@@ -484,6 +525,7 @@ game.every(10, function()
   contracts(ships)
   local owned, _, free = look_at_galaxy()
   branches(ships, owned, free)
+  bounties(ships, owned)
 end)
 game.every(60, function()
   if #store.queue > 0 then return end

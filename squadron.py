@@ -362,6 +362,7 @@ def main():
         return "Squadron needs Windows, as the game does."
     squad = Squad()
     try:
+        ThreadingHTTPServer.allow_reuse_address = os.name != "nt"        # on Windows it would let two Squadrons share one port
         server = ThreadingHTTPServer(("127.0.0.1", args.port), handler(squad, args.port))
     except OSError:
         return f"Port {args.port} is taken. Is Squadron already running? Then open http://127.0.0.1:{args.port}/ or start this one with --port {args.port + 1}"

@@ -5,6 +5,7 @@ from pathlib import Path
 import models, squadron
 from link import LinkError
 from orders import understand
+from jobs import Jobs
 from pilots import Pilot, View, whose
 
 ME = {"id": 1, "name": "Wayfarer", "x": 0, "y": 0, "z": 0, "sector": 5, "sector_name": "Here", "hull": 100, "shield": 100}
@@ -102,6 +103,75 @@ class Reflexes(unittest.TestCase):
         for t in (10, 12, 14):
             p.reflexes(state(t, {"order": "Hold position"}, 0), [])
         self.assertEqual(p.link.orders, ["auto_mine"])
+
+
+class MissionCrew(unittest.TestCase):
+    OFFERS = [{"id": 0, "title": "A", "kind": "Delivery", "difficulty": "Easy", "board": 7, "reward_credits": 5, "ship_can_fly_it": True},
+              {"id": 1, "title": "Destroy the band in Home", "kind": "Combat", "difficulty": "Normal", "board": 7, "reward_credits": 9, "ship_can_fly_it": True},
+              {"id": 2, "title": "C", "kind": "Combat", "difficulty": "Hard", "board": 7, "reward_credits": 99, "ship_can_fly_it": True},
+              {"id": 3, "title": "D", "kind": "Supply", "difficulty": "Easy", "board": 7, "reward_credits": 99, "ship_can_fly_it": True},
+              {"id": 4, "title": "E", "kind": "Combat", "difficulty": "Easy", "board": 7, "reward_credits": 99, "ship_can_fly_it": False}]
+
+    def setUp(self):
+        self.orders, self.said, self.active, self.brain = [], [], [], True
+        board = lambda: {"brain": self.brain, "missions": {"active": self.active, "slots_free": 5, "boards": [{"station": 7, "sector": 5}], "offers": self.OFFERS}}
+        self.jobs = Jobs(lambda **a: self.orders.append(a), board, self.said.append)
+        self.look = lambda time, ships, here="Home": self.jobs.look(time, ships, here)
+
+    def ship(self, order="Hold position", i=1, **more):
+        return {"id": i, "name": "Lancer", "order": order, "sector": 5, "hull": 100, **more}
+
+    def test_takes_the_best_job_it_can_do_with_an_idle_ship(self):
+        ships = [self.ship("Auto-trade"), self.ship("Protect · Wayfarer", 2), self.ship("Dock and wait · Fab", 3, doing="Docked at Fab"), self.ship(i=4)]
+        self.look(10, ships)
+        self.assertEqual(self.orders, [])                        # just seen idle: it may be between two orders
+        self.look(30, ships)
+        self.assertEqual(self.orders, [{"order": "take_mission", "id": 1, "ship": 4}])
+
+    def test_flies_where_the_job_leads(self):
+        self.active = [{"id": 0, "flown_by": "you, with Lancer", "ship": 1, "waits_for_its_briefing_at": 7, "objective": "Dock", "where": {"station": 7}},
+                       {"id": 9, "flown_by": "the player", "ship": 2, "objective": "Pip", "where": {}}]
+        self.look(10, [])
+        self.look(20, [])
+        self.active[0] = {"id": 0, "flown_by": "you, with Lancer", "ship": 1, "objective": "Deliver", "where": {"station": 8}}
+        self.look(30, [])
+        self.assertEqual(self.orders, [{"order": "dock", "ship": 1, "station": 7}, {"order": "fly_mission", "id": 0}])
+
+    def test_goes_for_the_target_once_it_is_in_the_sector(self):
+        self.active = [{"id": 3, "flown_by": "you, with Lancer", "ship": 1, "objective": "Destroy", "where": {"kind": "point", "sector": 5}, "targets_left": [{"ship": 70, "sector": 5}]}]
+        self.look(10, [self.ship(sector=4)])
+        self.look(20, [self.ship()])
+        self.assertEqual(self.orders, [{"order": "fly_mission", "id": 3}, {"order": "attack", "ship": 1, "target": 70}])
+
+    def test_flies_to_a_board_that_has_a_job(self):
+        ships = [self.ship(sector=4), self.ship(i=2, sector=4)]
+        for t in (10, 40, 50):
+            self.look(t, ships)
+        self.assertEqual(self.orders, [{"order": "fly_to", "ship": 1, "sector": 5}])      # one ship for one board
+        self.look(200, [self.ship("Fly to · Home", doing="On station")])
+        self.assertEqual(self.orders[-1], {"order": "take_mission", "id": 1, "ship": 1})
+
+    def test_next_job_right_after_the_last(self):
+        self.look(10, [self.ship()])
+        self.look(40, [self.ship()])
+        self.look(50, [self.ship("Fly here · Home", doing="On station")])
+        self.look(60, [self.ship("Fly here · Home", i=2, doing="On station")])       # sent there by somebody else
+        self.assertEqual([o["order"] for o in self.orders], ["take_mission", "take_mission"])
+
+    def test_leaves_fights_elsewhere_to_the_player(self):
+        self.look(10, [self.ship()], "Away")
+        self.look(40, [self.ship()], "Away")
+        self.assertEqual(self.orders, [{"order": "take_mission", "id": 0, "ship": 1}])
+
+    def test_nothing_without_brain(self):
+        self.brain = False
+        self.look(10, [self.ship()])
+        self.look(40, [self.ship()])
+        self.assertEqual(self.orders, [])
+
+    def test_counts_what_is_done(self):
+        self.jobs.news([{"event": "mission", "id": 0, "title": "A", "state": "done", "what": "The mission is done: 13,000 Cr"}])
+        self.assertEqual((self.jobs.done, self.jobs.earned), (1, 13000))
 
 
 class WhoseLine(unittest.TestCase):
