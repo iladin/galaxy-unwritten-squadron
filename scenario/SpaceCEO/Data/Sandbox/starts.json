@@ -1,0 +1,8 @@
+[
+ { "id": "Normal", "name": "The pilot", "description": "A new fighter, a full account, and an AI with 41 ships that does the work.",
+   "ship": "Wayfarer", "credits": 25000000, "difficulty": 25, "place": "sector:head_office", "standing_host": 100 },
+ { "id": "Trader", "remove": true },
+ { "id": "Miner", "remove": true },
+ { "id": "Pirate", "remove": true },
+ { "id": "Enlisted", "remove": true }
+]

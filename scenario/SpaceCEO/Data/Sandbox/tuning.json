@@ -1,0 +1,21 @@
+[
+ { "id": "sf.Script.ShipsPerHour", "value": 200 },
+ { "id": "sf.Script.OrdersPerMinute", "value": 300 },
+ { "id": "sf.Script.WorldChangesPerHour", "value": 600 },
+ { "id": "sf.Script.FleetPerMinute", "value": 40 },
+ { "id": "sf.Script.MissionsPerHour", "value": 60 },
+ { "id": "sf.Script.CreditsPerCall", "value": 100000000 },
+ { "id": "sf.Script.CreditsPerMinute", "value": 200000000 },
+ { "id": "sf.Script.StandingPerCall", "value": 100 },
+ { "id": "sf.Script.StandingPerMinute", "value": 600 },
+ { "id": "sf.War.OpeningWars", "value": 0 },
+ { "id": "sf.War.DipWarChance", "value": 0 },
+ { "id": "sf.War.DipMinWar", "value": 24 },
+ { "id": "sf.War.DipMaxWar", "value": 48 },
+ { "id": "sf.War.StaleWarEnds", "value": false },
+ { "id": "sf.War.SettleEvery", "value": 1200 },
+ { "id": "sf.War.Aggression.Axiom", "value": 0 },
+ { "id": "sf.War.Aggression.Brood", "value": 0 },
+ { "id": "sf.War.Aggression.Rhakhar", "value": 0 },
+ { "id": "sf.War.Aggression.Pirates", "value": 0.3 }
+]

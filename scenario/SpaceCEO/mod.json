@@ -1,0 +1,34 @@
+{
+ "id": "iladin.spaceceo",
+ "name": "Space CEO",
+ "version": "0.1",
+ "author": "Daniel",
+ "description": "An AI runs the company so that you can just fly. ODILE is the CEO of the Forty-Two Group: she keeps 41 ships busy with trading, mining, contracts, branch offices and guard duty, spends the profit on more ships and warships, and takes the galaxy sector by sector. You own none of the paperwork. Fly, fight, explore, or do nothing at all: the money comes in and the empire grows either way. Your wing mate Pip needs rescuing every so often.",
+ "format": 2,
+ "game_version": "1.1.0",
+ "tags": [
+  "Scenario",
+  "Galaxy",
+  "Factions",
+  "Scripts"
+ ],
+ "modes": [
+  "sandbox"
+ ],
+ "kind": "scenario",
+ "scenario": {
+  "title": [
+   "SPACE",
+   "CEO"
+  ],
+  "tagline": "The AI runs the empire. You get to play.",
+  "goal": "ODILE, the company's AI, runs 41 ships and an empire that means to sign up every great power. You are its pilot, with nothing to manage: do what you like, and fetch Pip when you feel like it.",
+  "credits": "Space CEO - a scenario for Galaxy Unwritten.",
+  "missions": true,
+  "new_game": {
+   "galaxy": true,
+   "threats": false,
+   "assists": true
+  }
+ }
+}

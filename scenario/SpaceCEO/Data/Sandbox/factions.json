@@ -1,0 +1,23 @@
+[
+ {
+  "id": "Meridian",
+  "name": "Forty-Two Group",
+  "short": "FTG",
+  "color": [
+   0.25,
+   0.85,
+   0.7
+  ],
+  "capital": "Head Office",
+  "description": "The company you fly for. ODILE, its AI, is the CEO. It began as a haulage firm with 42 ships and a very ambitious business plan.",
+  "hostile_call": "This is the Forty-Two Group. Your business with us is concluded."
+ },
+ {
+  "id": "Rhakhar",
+  "enabled": false
+ },
+ {
+  "id": "Rift",
+  "enabled": false
+ }
+]

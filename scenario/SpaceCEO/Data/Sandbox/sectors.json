@@ -1,0 +1,2 @@
+[ { "id": "head_office", "hex": [0, 0], "owner": "Meridian", "capital": true, "name": "Head Office", "sky": "Lagoon", "sun": 1.1,
+    "fields": [ { "kind": "ore", "richness": "rich", "radius_km": 9 }, { "kind": "silicon", "richness": "rich", "radius_km": 7 }, { "kind": "hydrogen", "richness": "average", "radius_km": 9 } ] } ]

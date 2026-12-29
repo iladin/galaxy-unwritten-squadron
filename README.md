@@ -20,6 +20,10 @@ You need Windows, the Steam version of the game and [Python 3.9 or newer](https:
 4. In the game press P, open **AI companions**, type `RED`, press **Take on board** and entrust it a ship. For the next ones,
    **Show me in the game** lights the button to press. The game lets no program press it for you.
 
+## Space CEO
+
+[scenario/](scenario/README.md) holds a scenario in which an AI runs 41 ships and an empire for you, so that you can just play.
+
 ## Roles
 
 | Role | By itself |
