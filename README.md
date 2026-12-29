@@ -47,9 +47,11 @@ models that fit, the one that understood most of 40 test orders wins:
 
 | Model | Orders understood | Needs |
 |---|---|---|
+| Qwen3.5 4B | 40 of 40, 0.28 s each | 3.0 GB |
+| Qwen3.5 9B | 40 of 40, 0.47 s each | 5.7 GB |
 | Qwen3.5 2B | 36 of 40, 0.13 s each | 1.6 GB |
+| Qwen3.5 0.8B | 35 of 40, 0.1 s each | 1.2 GB |
 | Qwen3 0.6B | 30 of 40 | 1.0 GB |
-| Qwen3.5 0.8B, 4B, 9B | not measured yet | 1.2, 3.0, 5.7 GB |
 
 Measured on a Ryzen 9 9900X, 6 threads. **Test** on the page measures a model on your PC, and your result then counts for the
 recommendation. Any chat model in GGUF form works: put it into `models`.

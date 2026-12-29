@@ -1,7 +1,7 @@
 "use strict";
 // the same rules as models.py: what a model needs beside the game, and the best measured one that fits
 const GAME = 8, SPARE = 1.5, WINDOWS = 5;
-const MODELS = [{ name: "Qwen3.5 2B", needs: 1.6, score: 36 }, { name: "Qwen3 0.6B", needs: 1.0, score: 30 }];
+const MODELS = [{ name: "Qwen3.5 4B", needs: 3.0, score: 40 }, { name: "Qwen3.5 2B", needs: 1.6, score: 36 }, { name: "Qwen3.5 0.8B", needs: 1.2, score: 35 }, { name: "Qwen3 0.6B", needs: 1.0, score: 30 }];
 const $ = id => document.getElementById(id), gb = n => `${+n.toFixed(1)} GB`;
 let total = 16;
 function draw() {

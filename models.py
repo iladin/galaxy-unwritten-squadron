@@ -15,13 +15,13 @@ CATALOGUE = [
     {"id": "qwen3-0.6b", "name": "Qwen3 0.6B", "repo": "unsloth/Qwen3-0.6B-GGUF", "file": "Qwen3-0.6B-Q8_0.gguf", "size": 639447744,
      "sha256": "e150ed544dfe6016930c026a93913a5e3184181ebfe6ab2223ae01dd0491784c", "score": 30, "about": "The smallest. Quick, but mixes up one order in four."},
     {"id": "qwen3.5-0.8b", "name": "Qwen3.5 0.8B", "repo": "unsloth/Qwen3.5-0.8B-GGUF", "file": "Qwen3.5-0.8B-Q8_0.gguf", "size": 811843840,
-     "sha256": "0ad885ffd4bb022fc4f0d33a3308fa108ef8613159d3b3a67e23abca056b7a6c", "score": None, "about": "The little sister of the 2B."},
+     "sha256": "0ad885ffd4bb022fc4f0d33a3308fa108ef8613159d3b3a67e23abca056b7a6c", "score": 35, "about": "Small and quick, and nearly as good as the 2B at orders."},
     {"id": "qwen3.5-2b", "name": "Qwen3.5 2B", "repo": "unsloth/Qwen3.5-2B-GGUF", "file": "Qwen3.5-2B-Q4_K_M.gguf", "size": 1280835840,
-     "sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223", "score": 36, "about": "The best measured so far, and quick on a processor."},
+     "sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223", "score": 36, "about": "Quick on a processor. The one to take when the 4B does not fit."},
     {"id": "qwen3.5-4b", "name": "Qwen3.5 4B", "repo": "unsloth/Qwen3.5-4B-GGUF", "file": "Qwen3.5-4B-Q4_K_M.gguf", "size": 2740937888,
-     "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", "score": None, "about": "Should talk better. Slower on a processor."},
+     "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", "score": 40, "about": "Understood every test order, in about a quarter of a second."},
     {"id": "qwen3.5-9b", "name": "Qwen3.5 9B", "repo": "unsloth/Qwen3.5-9B-GGUF", "file": "Qwen3.5-9B-Q4_K_M.gguf", "size": 5680522464,
-     "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8", "score": None, "about": "For a card or a PC with memory to spare."},
+     "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8", "score": 40, "about": "Understood every test order too, but is slower and needs twice the memory of the 4B."},
 ]
 # Other tools for this game that keep their models beside this folder: no need to fetch the same file twice.
 NEIGHBOURS = [HERE.parent / n / "models" for n in ("galaxy-unwritten-ai-pilot", "galaxy-unwritten-ai-pilot-main",

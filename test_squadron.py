@@ -154,17 +154,17 @@ class Advice(unittest.TestCase):
         return a["pick"], a["fits"]
 
     def test_roomy_and_small(self):
-        self.assertEqual(self.pick(32, 20)[0], "qwen3.5-2b")
+        self.assertEqual(self.pick(32, 20)[0], "qwen3.5-4b")
         self.assertEqual(self.pick(32, 20)[1]["qwen3.5-2b"], "now")
         self.assertEqual(self.pick(32, 9)[1]["qwen3.5-2b"], "close")
-        self.assertEqual(self.pick(16, 9)[0], "qwen3-0.6b")
+        self.assertEqual(self.pick(16, 9)[0], "qwen3.5-0.8b")
         self.assertIsNone(self.pick(8, 4)[0])
 
     def test_the_running_game_is_not_counted_twice(self):
         self.assertEqual(self.pick(32, 4, game={"ram": 8.0, "vram": 4.0})[1]["qwen3.5-2b"], "now")
 
     def test_own_measurement_counts(self):
-        self.assertEqual(self.pick(32, 25, tested={"Qwen3.5-4B-Q4_K_M.gguf": {"right": 39, "of": 40, "seconds": 0.4}})[0], "qwen3.5-4b")
+        self.assertEqual(self.pick(32, 25, tested={"Qwen3.5-0.8B-Q8_0.gguf": {"right": 40, "of": 40, "seconds": 0.1}})[0], "qwen3.5-0.8b")
 
     def test_full_card(self):
         self.assertEqual(self.pick(32, 20, vused=14, device="gpu")[1]["qwen3.5-2b"], "close")
