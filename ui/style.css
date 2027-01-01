@@ -40,3 +40,29 @@ label{display:grid;gap:4px;color:var(--dim);font-size:14px}label>*{font-size:16p
 @media(max-width:760px){.model{grid-template-columns:minmax(0,1fr)}.model .do{justify-content:flex-start}.pilot .top{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 #radio li{grid-template-columns:minmax(0,1fr)}#radio time{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+a{color:var(--go);text-underline-offset:4px}
+.setup{display:grid;grid-template-columns:1fr 1.15fr;gap:18px;margin-top:16px}
+.setup section{margin:0;padding:22px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.setup .ceo{background:linear-gradient(125deg,#293942,#1c3341 70%);border-top:3px solid var(--game)}
+.setup .head,.member,.duty,.shortcuts{display:flex;align-items:center;gap:12px}
+.setup .head{justify-content:space-between;margin-bottom:10px;flex-wrap:wrap}
+.setup h2{margin:0}.setup h3{font-size:17px}
+.setup p,.setup details{margin-top:8px}.setup button{margin-top:12px}
+.setup summary{cursor:pointer;color:var(--go)}
+.badge{font-size:14px;background:var(--ink);color:var(--go);border-radius:5px;padding:4px 10px}
+.ceo .badge{color:var(--game)}
+.preset,#seats:not(:empty){padding-top:14px;border-top:1px solid var(--line);margin-top:16px}
+#crewnote,#added,#rolehint{font-size:14px}#added{color:var(--go)}
+.member{padding:10px 0;border-bottom:1px solid var(--line);text-decoration:none;color:var(--text);flex-wrap:wrap}
+.member b{color:var(--c);overflow-wrap:anywhere}.member:hover b{text-decoration:underline}
+.member .dim{margin-left:auto;font-size:14px}
+#recruit{display:grid;grid-template-columns:1fr 1.15fr auto;align-items:end;gap:8px;margin-top:14px}
+#seats button,#recruit button{margin:0}
+#addcrew,#installceo{border-color:var(--game);color:#ffd489}
+#addcrew:disabled{opacity:1;color:var(--dim);border-color:var(--line)}
+.shortcuts{flex-wrap:wrap;gap:10px 24px;margin-top:16px}
+.duty{margin:12px 0}.duty label{display:flex;align-items:center;white-space:nowrap;color:var(--text);font-size:16px}
+.enabled{width:18px;min-height:18px;accent-color:var(--go)}
+[id^=h-],.pilot{scroll-margin-top:130px}.pilot:target{outline:2px solid var(--c)}
+@media(max-width:800px){.setup{grid-template-columns:1fr}.setup section{padding:16px}header{position:static}
+[id^=h-],.pilot{scroll-margin-top:12px}.duty{align-items:start;flex-direction:column}#recruit{grid-template-columns:1fr 1fr}#recruit button{grid-column:1/-1}}

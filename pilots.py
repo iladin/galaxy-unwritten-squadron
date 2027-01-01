@@ -150,6 +150,8 @@ class Pilot(threading.Thread):
             while not self.stop.is_set():
                 try:
                     self.brain = self.squad.engine_for(self.setup["model"])
+                    if self.stop.is_set():
+                        break
                     self.link = self.link or self.open_link()
                     taken = self.link.call("take_pilot", pilot=self.setup["name"])
                     self.fresh()
@@ -157,7 +159,8 @@ class Pilot(threading.Thread):
                     self.helper = "helper" in str((taken.get("state") or {}).get("your_role") or "") or bool(taken.get("how_to_help"))
                     self.wishes = str(taken.get("personality") or "").strip()     # what the player wrote on the game's own page
                     self.squad.note(self.setup["name"], "joined", "")
-                    self.watch()
+                    if not self.stop.is_set():
+                        self.watch()
                 except (LinkError, OSError, RuntimeError) as problem:
                     self.status = self.trouble = str(problem)
                     if "already" in self.trouble and self.trouble.startswith("Another AI"):       # also after a crash: the game keeps the seat
@@ -189,7 +192,11 @@ class Pilot(threading.Thread):
         while not self.stop.is_set():
             busy = bool(self.thinking)
             events = self.link.call("wait", seconds=0.2 if busy else 2).get("events", [])
+            if self.stop.is_set():
+                break
             view = self.view = View(self.link.call("state")["state"])
+            if self.stop.is_set():
+                break
             self.ships = [{"name": s["name"], "doing": s.get("doing") or s.get("order") or "", "hull": s.get("hull"), "shield": s.get("shield")} for s in view.led]
             if self.jobs:
                 mine = {m.get("ship") for m in self.jobs.mine}            # an order to all of them is for these, not for the whole company

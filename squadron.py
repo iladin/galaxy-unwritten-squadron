@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import models
+import spaceceo
 from engine import DO, Engine, find_server, measure, server_in
 from gauge import Gauge
 from link import LinkError, PilotLink, find_game, game_version, legacy_tool
@@ -13,8 +14,8 @@ from roles import ROLES
 
 HERE = Path(__file__).resolve().parent
 SETTINGS = HERE / "squadron.json"
-# the names the game itself proposes, in its order: + COMPANION is one click then
-NAMES = ["RED", "BLUE", "GREEN", "GOLD"]
+# Start with the four names proposed by the game.
+NAMES = ["RED", "BLUE", "GREEN", "GOLD", "NOVA", "ECHO", "JADE", "SKY"]
 DEFAULT = {"model": None, "device": "cpu", "threads": None, "server": "", "phrases": [], "seen": {}, "tested": {},
            "pilots": [{"name": "RED", "role": "wingman", "model": None, "instructions": ROLES["wingman"]["instructions"]}]}
 
@@ -63,7 +64,9 @@ class Squad:
                 s["server"] = text
             if "pilots" in new:
                 pilots, names = [], set()
-                for p in new["pilots"][:8]:
+                if len(new["pilots"]) > 8:
+                    raise ValueError("Squadron has room for eight pilots.")
+                for p in new["pilots"]:
                     name = " ".join(str(p.get("name", "")).split())[:20]
                     if not name:
                         raise ValueError("Every pilot needs a name.")
@@ -72,7 +75,8 @@ class Squad:
                     if p.get("role") not in ROLES:
                         raise ValueError(f"{name} has no role.")
                     names.add(name.lower())
-                    pilots.append({"name": name, "role": p["role"], "model": p.get("model") or None, "instructions": str(p.get("instructions", ""))[:1500]})
+                    pilots.append({"name": name, "role": p["role"], "enabled": p.get("enabled", True) is not False,
+                                   "model": p.get("model") or None, "instructions": str(p.get("instructions", ""))[:1500]})
                 s["pilots"] = pilots
             if "phrases" in new:
                 s["phrases"] = [[str(t)[:120], o] for t, o in new["phrases"][:60] if str(t).strip() and o in DO]
@@ -91,6 +95,55 @@ class Squad:
                 self.line_up()
             elif before != (s["model"], s["device"], s["threads"], s["server"]):
                 threading.Thread(target=self.close_engines, daemon=True).start()
+
+    def available_seats(self):
+        names = {p["name"].lower() for p in self.settings["pilots"]}
+        return [{"name": seat["name"], "helper": bool(seat.get("helper"))} for seat in self.seats
+                if seat.get("free_to_take") and seat["name"].lower() not in names]
+
+    def next_name(self):
+        used = {p["name"].lower() for p in self.settings["pilots"] + self.seats}
+        candidates = NAMES + [f"PILOT {i}" for i in range(1, len(used) + 2)]
+        return next(name for name in candidates if name.lower() not in used)
+
+    def ceo_plan(self):
+        pilots = self.settings["pilots"]
+        odile = next((p for p in pilots if p["name"].lower() == "odile"), None)
+        if odile and odile["role"] != "missions":
+            return {"problem": "ODILE already has another role. Rename that pilot or choose Mission crew on their card."}
+        if not odile and any(seat["name"].lower() == "odile" and seat.get("helper") for seat in self.seats):
+            return {"problem": "ODILE is a helper in the game. Switch to a companion for mission duty."}
+        add = [] if odile else [{"name": "ODILE", "role": "missions"}]
+        if not any(p["role"] == "wingman" for p in pilots):
+            name = next((seat["name"] for seat in self.available_seats()
+                         if not seat["helper"] and seat["name"].lower() != "odile"), None)
+            add.append({"name": name or self.next_name(), "role": "wingman"})
+        if len(pilots) + len(add) > 8:
+            return {"problem": f"Make room for {len(add)} more pilots to add this crew."}
+        return {"add": add}
+
+    def add_pilots(self, request):
+        """Append under the roster lock, checking the seats again before accepting a shortcut."""
+        with self.lock:
+            if request.get("preset") == "ceo":
+                plan = self.ceo_plan()
+                if "problem" in plan:
+                    raise ValueError(plan["problem"])
+                add = plan["add"]
+                if request.get("preview") != add:
+                    raise ValueError("The available pilots changed. Check the new crew and try again.")
+            else:
+                role = request["role"]
+                name = " ".join(str(request.get("name") or "").split()) or self.next_name()
+                if role not in ROLES or len(name) > 20:
+                    raise ValueError("Choose a role and a pilot name of up to 20 characters.")
+                if request.get("seat") and {"name": name, "helper": role == "helper"} not in self.available_seats():
+                    raise ValueError("That companion is no longer available. Check AI companions in the game.")
+                add = [{"name": name, "role": role}]
+            if add:
+                pilots = self.settings["pilots"] + [dict(p, model=None, instructions=ROLES[p["role"]]["instructions"]) for p in add]
+                self.change({"pilots": pilots})
+            return {"added": [p["name"] for p in add]}
 
     def threads(self):
         """Half the processor's cores, six at most: more does not make a small model faster, and the game needs the rest."""
@@ -141,7 +194,7 @@ class Squad:
 
     def line_up(self):
         """Pilots as in the settings: new ones start, changed ones go on with the change, the others stop."""
-        wanted = {p["name"]: p for p in self.settings["pilots"]}
+        wanted = {p["name"]: p for p in self.settings["pilots"] if p.get("enabled", True)}
         for name in [n for n, p in self.pilots.items() if n not in wanted or p.setup["role"] != wanted[n]["role"]
                      or p.setup["model"] != wanted[n]["model"]]:
             self.pilots.pop(name).stop.set()
@@ -304,6 +357,8 @@ class Squad:
     def state(self):
         rows = self.rows()
         return {"pc": self.reading, "version": self.version, "found_game": bool(self.folder),
+                "space_ceo": spaceceo.status(self.folder), "ceo_plan": self.ceo_plan(),
+                "available": self.available_seats(), "next_name": self.next_name(),
                 "connection": "GU Modder" if legacy_tool(self.folder) else "Native",
                 "runner": find_server(self.settings["server"]),
                 "models": rows, "advice": self.advice(rows) if self.reading else None, "in_use": self.model_file() if self.reading else None,
@@ -352,7 +407,9 @@ def handler(squad, port):
                 if size > 200_000:
                     raise ValueError("Too long")
                 body = json.loads(self.rfile.read(size) or b"{}")
-                actions = {"/api/settings": lambda: squad.change(body), "/api/fly": lambda: squad.fly(body.get("on")),
+                actions = {"/api/space-ceo": lambda: spaceceo.install(squad.folder),
+                           "/api/add-pilots": lambda: squad.add_pilots(body),
+                           "/api/settings": lambda: squad.change(body), "/api/fly": lambda: squad.fly(body.get("on")),
                            "/api/download": lambda: squad.fetch(body["id"]), "/api/stop-download": lambda: squad.download and squad.download.stop.set(),
                            "/api/test": lambda: squad.test(body["id"]), "/api/show": lambda: squad.show(body["name"], body["what"]),
                            "/api/rehearse": lambda: squad.rehearse(body["pilot"], str(body["text"])[:300]), "/api/install-runner": squad.install_runner}

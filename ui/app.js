@@ -2,7 +2,6 @@
 const $ = id => document.getElementById(id);
 const COLOURS = { RED: "#ff7a70", BLUE: "#6fb4ff", GREEN: "#6fe08f", GOLD: "#ffce5c", NOVA: "#c79bff" };
 const SPARE = ["#ff9f5a", "#e9f1f4", "#5fe3dd", "#ff9ad0"];
-const NAMES = ["RED", "BLUE", "GREEN", "GOLD"];
 let s = null, drawn = "", crewDrawn = "", modelsDrawn = "", lastLine = -1;
 
 // h("p.dim", {onclick}, "text", child...)
@@ -86,7 +85,7 @@ function drawModels() {
 }
 function pilotsNow() {
   return [...document.querySelectorAll(".pilot")].map(e => ({ name: e.querySelector(".name").value, role: e.querySelector(".role").value,
-    model: e.querySelector(".uses").value || null, instructions: e.querySelector("textarea").value }));
+    enabled: e.querySelector(".enabled").checked, model: e.querySelector(".uses").value || null, instructions: e.querySelector("textarea").value }));
 }
 const savePilots = () => send("/api/settings", { pilots: pilotsNow() });
 function drawPilots() {
@@ -103,11 +102,12 @@ function drawPilots() {
       ...s.models.filter(m => m.here).map(m => h("option", { value: m.id, selected: m.id === p.model }, m.name)));
     const heard = h("p.heard", { "aria-live": "polite" });
     const line = h("input", { maxLength: 200, placeholder: p.role === "helper" ? "where do I sell ore?" : "cover me, there's a raider behind us", "aria-label": `Say something to ${p.name}` });
-    const card = h("article.pilot", { style: `--c:${colour(p.name)}` },
+    const card = h("article.pilot", { id: `pilot-${i}`, style: `--c:${colour(p.name)}` },
       h("div.top", {}, h("label", {}, "Name in the game", h("input.name", { value: p.name, maxLength: 20, onchange: savePilots })),
         h("label", {}, "Role", role), h("label", {}, "Model", uses),
         h("button", { onclick: () => send("/api/settings", { pilots: pilotsNow().filter((_, n) => n !== i) }), "aria-label": `Remove ${p.name}` }, "Remove")),
-      h("p.does.dim", {}, s.roles[p.role].does),
+      h("div.duty", {}, h("label", {}, h("input.enabled", { type: "checkbox", checked: p.enabled !== false, onchange: savePilots }), "On duty"),
+        h("p.dim", {}, s.roles[p.role].does)),
       h("label", {}, "Instructions: who it is and how it talks", h("textarea", { value: p.instructions, maxLength: 1500, onchange: savePilots })),
       h("div.crew", {}),
       h("form.row.try", { onsubmit: async e => {
@@ -131,10 +131,11 @@ function drawCrew() {
     const helper = p.role === "helper", steps = [["On board in the game", c.aboard], ["Connected", c.connected]];
     if (!helper) steps.push([c.ships.length > 6 ? `Leads ${c.ships.length} ships` : c.ships.length ? `Leads ${c.ships.map(x => x.name).join(", ")}` : "Has ships", c.ships.length > 0]);
     let next = "", light = null;
-    if (!s.pc.game) next = "Start the game and load your save.";
+    if (p.enabled === false) next = "Off duty. Check On duty to include this pilot in the flight.";
+    else if (!s.pc.game) next = "Start the game and load your save.";
     else if (s.game_says && !c.connected) next = s.game_says;
     else if (c.wrong_kind) next = helper ? `In the game ${p.name} is a pilot. Switch on "Your helper" for it there.` : `In the game ${p.name} is the helper. Pick the role Helper here, or take on a companion with that name.`;
-    else if (!c.aboard) {
+    else if (!c.aboard && !c.connected) {
       next = `In the game press P, open AI companions, ${lit ? `press + ${helper ? "Helper" : "Companion"}` : `type ${p.name}, press Take on board`} and check that its name is ${p.name}.`;
       if (lit) light = "board";
       if (c.matches.length && !c.connected) {
@@ -152,20 +153,83 @@ function drawCrew() {
       next && h("div.next", {}, typeof next === "string" ? h("p", {}, next) : next, light && h("button", { onclick: () => send("/api/show", { name: p.name, what: light }) }, "Show me in the game")) || "");
   });
 }
+let setupKey = "", adding = false;
+async function recruit(body) {
+  if (adding) return;
+  adding = true;
+  try {
+    const result = await send("/api/add-pilots", body);
+    if (result?.added.length) {
+      $("added").textContent = `Added ${result.added.join(" and ")}. Select a name to see setup steps.`;
+      if (!body.preset && !body.seat) $("newname").value = "";
+    }
+  } finally { adding = false; }
+}
+function drawSetup() {
+  const pilots = s.settings.pilots, full = pilots.length >= 8, scenario = s.space_ceo;
+  const key = JSON.stringify([pilots, s.available, s.ceo_plan, scenario, s.flying, s.next_name,
+    s.crew.map(c => [c.aboard, c.connected, c.ships.length]), !!s.pc.game]);
+  if (key === setupKey) return;
+  setupKey = key;
+  const installed = scenario.state === "installed";
+  $("ceostate").textContent = installed ? `${scenario.selected ? "Selected" : "Installed"} · v${scenario.version}` : "Scenario";
+  $("ceonext").textContent = {
+    installed: scenario.selected ? "Selected in Mods. Open Scenarios → Space CEO → Play or continue your save." :
+      "Choose Space CEO under Scenarios and press Play. Restart the game if it was open during installation.",
+    available: "Install the bundled scenario in the game’s Mods folder. No AI model required.",
+    missing_source: "Extract the full Squadron ZIP to restore the bundled scenario.",
+    missing_game: "Find Galaxy Unwritten in Steam and copy scenario/SpaceCEO into GalaxyUnwritten/Mods.",
+    conflict: "Check the existing Mods/SpaceCEO folder. Squadron will leave its files untouched."
+  }[scenario.state];
+  $("installceo").hidden = scenario.state !== "available";
+  const plan = s.ceo_plan, add = plan.add || [];
+  $("addcrew").hidden = !!plan.problem;
+  $("addcrew").disabled = !add.length;
+  $("addcrew").textContent = add.length ? `${s.flying ? "Add & fly" : "Add"} ${add.map(p => p.name).join(" + ")}` : "Crew configured";
+  $("addcrew").onclick = () => recruit({ preset: "ceo", preview: add });
+  $("crewnote").textContent = plan.problem || (add.length ? "Keeps your existing pilots." : "Check On duty for the pilots you want to fly.");
+  $("capacity").textContent = `${pilots.length} / 8`;
+  $("roster").replaceChildren(...pilots.map((p, i) => {
+    const c = s.crew[i];
+    const state = p.enabled === false ? "Off duty" : c.connected ? (c.ships.length ? `${c.ships.length} ship${c.ships.length === 1 ? "" : "s"}` : "Connected")
+      : c.aboard ? "On board" : s.flying ? "Waiting" : "Ready to set up";
+    return h("a.member", { href: `#pilot-${i}`, style: `--c:${colour(p.name)}` }, h("b", {}, p.name),
+      h("span", {}, s.roles[p.role].name), h("span.dim", {}, state));
+  }));
+  if (!$("newrole").children.length) {
+    $("newrole").append(...Object.entries(s.roles).map(([role, r]) => h("option", { value: role }, r.name)));
+  }
+  $("newname").placeholder = s.next_name;
+  $("newname").disabled = $("newrole").disabled = $("add").disabled = full;
+  $("add").textContent = full ? "Roster full" : s.flying ? "Add & fly" : "Add pilot";
+  $("newrole").onchange = () => {
+    $("rolehint").textContent = full ? "Remove a pilot to free a slot." : s.roles[$("newrole").value].does;
+  };
+  $("newrole").onchange();
+  $("seats").replaceChildren();
+  if (!full && s.available.length) {
+    $("seats").append(h("h3", {}, s.flying ? "Add & fly from your game" : "Free in your game"), h("div.row", {}, ...s.available.map(seat => {
+      const role = seat.helper ? "helper" : "wingman";
+      return h("button", { onclick: () => recruit({ name: seat.name, role, seat: true }) },
+        `+ ${seat.name} · ${s.roles[role].name}`);
+    })));
+  }
+}
 let serverShown = null;
 function drawRest() {
   const game = `Galaxy Unwritten ${s.version || ""}`.trim();
-  const status = s.pc.game ? s.game_says || `${s.connection} link ready. ${s.crew.filter(c => c.connected).length} of ${s.crew.length} connected.`
+  const status = s.pc.game ? s.game_says || `${s.connection} link ready. ${s.crew.filter(c => c.connected).length} of ${s.settings.pilots.filter(p => p.enabled !== false).length} pilots connected.`
     : s.found_game ? "Start the game and load a save." : "Game folder not found in Steam. Start the game to try the native link.";
   $("where").textContent = `${game} · ${status}` + (s.flying && s.loaded.length ? ` ${s.loaded.join(" and ")} loaded.` : "");
   $("fly").textContent = s.flying ? "Stand down" : "Launch"; $("fly").classList.toggle("on", s.flying);
-  $("fly").disabled = !s.flying && (!s.runner || !s.in_use || !s.settings.pilots.length);
+  $("fly").disabled = !s.flying && (!s.runner || !s.in_use || !s.settings.pilots.some(p => p.enabled !== false));
+  $("launchhint").textContent = !$("fly").disabled ? "" : !s.runner ? "Set up llama.cpp under Model to launch." :
+    !s.in_use ? "Download a model to launch." : s.settings.pilots.length ? "Select On duty for at least one pilot." : "Add a pilot to launch.";
   $("runner").hidden = !!s.runner;
   $("using").textContent = s.runner || "none found yet";
   if (serverShown !== s.settings.server && document.activeElement !== $("server")) $("server").value = serverShown = s.settings.server;
   document.querySelectorAll("[data-device]").forEach(b => b.setAttribute("aria-pressed", b.dataset.device === s.settings.device));
   $("devnote").textContent = s.settings.device === "gpu" ? "Faster, but takes graphics memory from the game." : "Leaves the graphics card to the game.";
-  $("add").disabled = s.settings.pilots.length >= 8;
   if (!$("order").children.length) $("order").append(...s.orders.map(o => h("option", {}, o)));
   $("phrases").replaceChildren(...s.settings.phrases.map(([t, o], i) => h("span", {}, `“${t}” means ${o}`,
     h("button", { "aria-label": `Forget ${t}`, onclick: () => send("/api/settings", { phrases: s.settings.phrases.filter((_, n) => n !== i) }) }, "Forget"))));
@@ -183,16 +247,19 @@ async function look() {
   try { s = await (await fetch("/api/state")).json(); } catch { complain("Squadron has stopped. Start it again with start-squadron.bat."); return; }
   if ($("notice").textContent.startsWith("Squadron has stopped")) complain("");
   if (!s.pc) return;
-  drawGauges(); drawAdvice(); drawModels(); drawPilots(); drawCrew(); drawRest();
+  drawSetup(); drawGauges(); drawAdvice(); drawModels(); drawPilots(); drawCrew(); drawRest();
 }
 $("fly").onclick = () => send("/api/fly", { on: !s.flying });
 $("install").onclick = () => send("/api/install-runner");
 $("ownform").onsubmit = e => { e.preventDefault(); send("/api/settings", { server: $("server").value }); };
 document.querySelectorAll("[data-device]").forEach(b => b.onclick = () => send("/api/settings", { device: b.dataset.device }));
-$("add").onclick = () => {
-  const have = pilotsNow(), names = have.map(p => p.name.toUpperCase());
-  const name = NAMES.find(n => !names.includes(n)) || `PILOT ${have.length + 1}`;
-  send("/api/settings", { pilots: [...have, { name, role: "wingman", model: null, instructions: s.roles.wingman.instructions }] });
+$("installceo").onclick = async () => {
+  $("installceo").disabled = true;
+  try { await send("/api/space-ceo"); } finally { $("installceo").disabled = false; }
+};
+$("recruit").onsubmit = e => {
+  e.preventDefault();
+  recruit({ name: $("newname").value.trim() || $("newname").placeholder, role: $("newrole").value });
 };
 $("teach").onsubmit = e => {
   e.preventDefault();

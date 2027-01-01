@@ -8,11 +8,41 @@
 </head>
 <body>
 <header>
-  <div><h1>Squadron</h1><p id="where"></p></div>
+  <div><h1>Squadron</h1><p id="where"></p><p id="launchhint" class="warn"></p></div>
   <button id="fly" class="big"></button>
 </header>
 <p id="notice" role="alert" hidden></p>
 <main>
+<div class="setup">
+  <section aria-labelledby="h-ceo" class="ceo">
+    <div class="head"><h2 id="h-ceo">Space CEO</h2><span class="badge" id="ceostate"></span></div>
+    <p>ODILE runs a 41-ship empire. Fly your own ship while the scenario handles trade, mining and expansion.</p>
+    <p id="ceonext" class="dim"></p>
+    <button id="installceo" hidden>Install Space CEO</button>
+    <div class="preset">
+      <h3>Optional mission crew</h3>
+      <p class="dim">Add ODILE for mission boards and a wingman for your orders. New pilots use the shared model.</p>
+      <button id="addcrew" disabled>Set up crew</button>
+      <p id="crewnote"></p>
+      <details><summary>Finish setup in the game</summary>
+        <p>Press P → AI companions. Take each pilot on board by name. Give ODILE BRAIN and either idle ships or The whole company. Entrust a ship to your wingman. Ctrl+E opens the company report.</p>
+      </details>
+    </div>
+  </section>
+  <section aria-labelledby="h-team">
+    <div class="head"><h2 id="h-team">Your squadron</h2><span class="badge" id="capacity"></span></div>
+    <div id="roster"></div>
+    <form id="recruit">
+      <label>Name in the game<input id="newname" maxlength="20" autocomplete="off"></label>
+      <label>Role<select id="newrole"></select></label>
+      <button id="add" class="main" disabled>Add pilot</button>
+    </form>
+    <p id="rolehint" class="dim"></p>
+    <div id="seats"></div>
+    <p id="added" role="status"></p>
+  </section>
+</div>
+<nav class="shortcuts" aria-label="Jump to"><a href="#h-models">Model</a><a href="#h-pilots">Pilot settings</a><a href="#h-words">Phrases</a><a href="#h-radio">Radio</a></nav>
 <section aria-labelledby="h-pc">
   <h2 id="h-pc">What this PC has left</h2>
   <div id="gauges"></div>
@@ -34,7 +64,7 @@
 <section aria-labelledby="h-pilots">
   <h2 id="h-pilots">Pilots</h2>
   <div id="pilots"></div>
-  <button id="add">Add a pilot</button>
+  <a href="#h-team">+ Add another pilot</a>
 </section>
 <section aria-labelledby="h-words">
   <h2 id="h-words">Your own words</h2>

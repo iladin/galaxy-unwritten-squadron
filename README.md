@@ -22,7 +22,10 @@ Older installations with GU Modder use its pilot connection automatically.
 
    **Built or unpacked llama.cpp yourself?** Open **Use your own llama.cpp** under Model and give its folder or `llama-server.exe`
    (the `LLAMA_SERVER` environment variable works too). Thanks to Si Cwan, who reported that only the winget copy was found.
-3. Pick names, roles and instructions, try them with **Try it**, and press **Launch**.
+3. Under **Your squadron**, pick a role and press **Add pilot**. Leave the name blank to use the suggestion,
+   or pick a free in-game companion to add it directly. Select a name in the roster to edit its instructions,
+   try a command with **Try it**, or switch **On duty** off to sit out a flight. Press **Launch** to start the crew.
+   Adding an on-duty pilot during a flight starts just that pilot.
 4. In the game press P, open **AI companions**, type `RED`, press **Take on board** and entrust it a ship. For the next ones,
    **Show me in the game** lights the button to press. The game lets no program press it for you.
 
@@ -37,7 +40,13 @@ with the game's `-SFAiPilotDir=` option, set `GU_PILOT_DIR` to that same folder 
 
 ## Space CEO
 
-[scenario/](scenario/README.md) holds a scenario in which an AI runs 41 ships and an empire for you, so that you can just play.
+1. Press **Install Space CEO** in Squadron. This copies the [bundled scenario](scenario/README.md) to the game’s Mods
+   folder and leaves existing copies alone. Restart the game if it was open, then choose **Scenarios → Space CEO → Play**.
+   The scenario itself runs the empire without a local model.
+2. For optional AI companions, use the button under **Optional mission crew**. It shows only the pilots it will add.
+   Squadron keeps your current lineup and fills in ODILE (Mission crew) and a wingman if either is missing.
+3. In **P → AI companions**, take the matching names on board. Give ODILE **BRAIN** and idle ships or **The whole company**.
+   Entrust a ship to the wingman, then press **Launch** in Squadron. Ctrl+E opens the scenario report.
 
 ## Roles
 

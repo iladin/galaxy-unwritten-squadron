@@ -26,7 +26,10 @@ switches if you would like her to stop the takeovers or to stop buying ships.
 
 ## Install
 
-Copy the folder `SpaceCEO` into `Galaxy Unwritten\GalaxyUnwritten\Mods`, start the game, open **Scenarios** on the main menu and press **Play** on Space CEO.
+In Squadron, press **Install Space CEO** and restart the game if it was open. The button under **Optional mission crew**
+adds any missing pilots for ODILE and a wingman. The empire runs even if you skip that step.
+
+To install manually, copy the folder `SpaceCEO` into `Galaxy Unwritten\GalaxyUnwritten\Mods`, start the game, open **Scenarios** on the main menu and press **Play** on Space CEO.
 
 ## Missions without flying them
 
