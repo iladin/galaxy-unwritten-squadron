@@ -162,9 +162,6 @@ class Pilot(threading.Thread):
                     self.status = self.trouble = str(problem)
                     if "already" in self.trouble and self.trouble.startswith("Another AI"):       # also after a crash: the game keeps the seat
                         self.status = self.trouble = f"{self.trouble}. If no other AI plays it, press Disconnect under {self.setup['name']} on the game's AI companions page."
-                    if self.link and self.link.proc.poll() is not None:
-                        self.link = None
-                    self.stop.wait(4)
                 finally:
                     if self.seated:
                         self.seated, self.ships = False, []
@@ -172,6 +169,10 @@ class Pilot(threading.Thread):
                             self.link and self.link.call("release_pilot")
                         except LinkError:
                             pass
+                if self.link:
+                    self.link.close()
+                    self.link = None
+                self.stop.wait(4)
         finally:
             if self.link:
                 self.link.close()

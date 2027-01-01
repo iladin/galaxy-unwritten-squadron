@@ -6,7 +6,7 @@ from pathlib import Path
 import models
 from engine import DO, Engine, find_server, measure, server_in
 from gauge import Gauge
-from link import LinkError, PilotLink, find_game, game_version
+from link import LinkError, PilotLink, find_game, game_version, legacy_tool
 from orders import understand
 from pilots import Pilot
 from roles import ROLES
@@ -217,7 +217,8 @@ class Squad:
             except LinkError as problem:
                 self.seats = []
                 self.game_says = "No companion waits in the game yet, or no game is loaded." if "wants an AI" in str(problem) else str(problem)
-                if link and link.proc.poll() is not None:
+                if link:
+                    link.close()
                     link = None
             except OSError as problem:
                 self.game_says = str(problem)
@@ -228,10 +229,13 @@ class Squad:
     def crew(self):
         """How far each pilot is: in the settings, on the game's page, connected, with ships."""
         seats, out = {s["name"].lower(): s for s in self.seats}, []
+        configured = {p["name"].lower() for p in self.settings["pilots"]}
         for p in self.settings["pilots"]:
             pilot, seat = self.pilots.get(p["name"]), seats.get(p["name"].lower())
             wrong = seat and bool(seat.get("helper")) != (p["role"] == "helper")
-            out.append({"name": p["name"], "aboard": bool(seat), "wrong_kind": bool(wrong), "connected": bool(pilot and pilot.seated),
+            matches = [s["name"] for name, s in seats.items() if name not in configured and s.get("free_to_take")
+                       and bool(s.get("helper")) == (p["role"] == "helper")]
+            out.append({"name": p["name"], "matches": matches, "aboard": bool(seat), "wrong_kind": bool(wrong), "connected": bool(pilot and pilot.seated),
                         "ships": pilot.ships if pilot else [], "status": pilot.status if pilot else "Off"})
         return out
 
@@ -264,7 +268,7 @@ class Squad:
             engine = None
             try:
                 with self.loading:                   # one model is loaded at a time
-                    engine = Engine(models.installed()[row["file"]], self.threads(), self.settings["device"])
+                    engine = Engine(models.installed()[row["file"]], self.threads(), self.settings["device"], self.settings["server"])
                 result = measure(engine, lambda done, of: state.update(done=done, of=of))
                 self.settings["tested"][row["file"]] = result
                 self.save()
@@ -299,7 +303,9 @@ class Squad:
 
     def state(self):
         rows = self.rows()
-        return {"pc": self.reading, "version": self.version, "found_game": bool(self.folder), "runner": find_server(self.settings["server"]),
+        return {"pc": self.reading, "version": self.version, "found_game": bool(self.folder),
+                "connection": "GU Modder" if legacy_tool(self.folder) else "Native",
+                "runner": find_server(self.settings["server"]),
                 "models": rows, "advice": self.advice(rows) if self.reading else None, "in_use": self.model_file() if self.reading else None,
                 "settings": {k: self.settings[k] for k in ("model", "device", "server", "pilots", "phrases", "seen")}, "threads": self.threads(),
                 "roles": ROLES, "orders": list(DO), "flying": self.flying, "crew": self.crew(), "game_says": self.game_says,

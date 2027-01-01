@@ -11,6 +11,9 @@ flies up to eight of the game's AI companions with that one model. No account, n
 
 You need Windows, the Steam version of the game and [Python 3.9 or newer](https://www.python.org/downloads/).
 
+Galaxy Unwritten 1.1.3 works on the standard Steam branch. Squadron uses the game's native AI companion files.
+Older installations with GU Modder use its pilot connection automatically.
+
 1. [Download Squadron](https://github.com/iladin/galaxy-unwritten-squadron/archive/refs/heads/main.zip), unzip it and double-click
    `start-squadron.bat`. Its page opens in your browser. Keep the window open while you play.
 2. Press **Install llama.cpp** if the page asks for it. Unsloth Studio's copy is found by itself. Then download the recommended model.
@@ -22,6 +25,15 @@ You need Windows, the Steam version of the game and [Python 3.9 or newer](https:
 3. Pick names, roles and instructions, try them with **Try it**, and press **Launch**.
 4. In the game press P, open **AI companions**, type `RED`, press **Take on board** and entrust it a ship. For the next ones,
    **Show me in the game** lights the button to press. The game lets no program press it for you.
+
+### If a pilot stays disconnected
+
+Check the status under **Squadron**. Load a save and open **P → AI companions**. If the name differs,
+choose **Use** beside a free matching companion in Squadron. This keeps your pilot's role, model and instructions.
+Squadron retries automatically while launched. If another AI owns the seat, disconnect it in the game first.
+
+The default exchange folder is `%USERPROFILE%\Saved Games\Galaxy Unwritten\AiPilot`. If you changed it
+with the game's `-SFAiPilotDir=` option, set `GU_PILOT_DIR` to that same folder before starting Squadron.
 
 ## Space CEO
 
@@ -88,7 +100,7 @@ normal game, voice, the effect on frame rate, mining and trading runs, running t
 
 ## For developers
 
-No packages to install. `python test_squadron.py` runs the checks without the game or a model, `python bench.py models\*.gguf --show`
+No packages to install. `python -m unittest` runs the checks without the game or a model, `python bench.py models\*.gguf --show`
 compares models. `test-rig/SquadronRig` is the mod used for test games with `gu_modder play`.
 
 A fan project, not affiliated with the makers of Galaxy Unwritten.

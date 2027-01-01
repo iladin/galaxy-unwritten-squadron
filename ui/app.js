@@ -132,22 +132,32 @@ function drawCrew() {
     if (!helper) steps.push([c.ships.length > 6 ? `Leads ${c.ships.length} ships` : c.ships.length ? `Leads ${c.ships.map(x => x.name).join(", ")}` : "Has ships", c.ships.length > 0]);
     let next = "", light = null;
     if (!s.pc.game) next = "Start the game and load your save.";
+    else if (s.game_says && !c.connected) next = s.game_says;
     else if (c.wrong_kind) next = helper ? `In the game ${p.name} is a pilot. Switch on "Your helper" for it there.` : `In the game ${p.name} is the helper. Pick the role Helper here, or take on a companion with that name.`;
     else if (!c.aboard) {
       next = `In the game press P, open AI companions, ${lit ? `press + ${helper ? "Helper" : "Companion"}` : `type ${p.name}, press Take on board`} and check that its name is ${p.name}.`;
       if (lit) light = "board";
+      if (c.matches.length && !c.connected) {
+        next = h("div", {}, `${p.name} is missing. Use a free in-game name or add ${p.name} under AI companions.`,
+          h("div.row", {}, ...c.matches.map(name => h("button", { onclick: () => {
+            card.querySelector(".name").value = name;
+            savePilots();
+          } }, `Use ${name}`))));
+      }
     } else if (!s.flying) next = "Ready. Press Launch at the top.";
     else if (!c.connected) next = c.status;
     else if (!helper && !c.ships.length) { next = p.role === "missions" ? `On the AI companions page pick ${p.name}, switch on BRAIN, and switch on The whole company or entrust it some ships.` : `On the AI companions page pick ${p.name}, tick its ships and press Entrust.`; light = "ships"; }
     else if (c.status !== "In the game") next = c.status;
     card.querySelector(".crew").replaceChildren(h("ol.steps", {}, ...steps.map(([t, done]) => h("li", { className: done ? "done" : "" }, t))),
-      next && h("div.next", {}, h("p", {}, next), light && h("button", { onclick: () => send("/api/show", { name: p.name, what: light }) }, "Show me in the game")) || "");
+      next && h("div.next", {}, typeof next === "string" ? h("p", {}, next) : next, light && h("button", { onclick: () => send("/api/show", { name: p.name, what: light }) }, "Show me in the game")) || "");
   });
 }
 let serverShown = null;
 function drawRest() {
-  $("where").textContent = !s.found_game ? "Galaxy Unwritten was not found in your Steam libraries."
-    : `Galaxy Unwritten ${s.version || ""}${s.pc.game ? " is running" : " is not running"}. ${s.flying && s.loaded.length ? `${s.loaded.join(" and ")} loaded.` : ""}`;
+  const game = `Galaxy Unwritten ${s.version || ""}`.trim();
+  const status = s.pc.game ? s.game_says || `${s.connection} link ready. ${s.crew.filter(c => c.connected).length} of ${s.crew.length} connected.`
+    : s.found_game ? "Start the game and load a save." : "Game folder not found in Steam. Start the game to try the native link.";
+  $("where").textContent = `${game} · ${status}` + (s.flying && s.loaded.length ? ` ${s.loaded.join(" and ")} loaded.` : "");
   $("fly").textContent = s.flying ? "Stand down" : "Launch"; $("fly").classList.toggle("on", s.flying);
   $("fly").disabled = !s.flying && (!s.runner || !s.in_use || !s.settings.pilots.length);
   $("runner").hidden = !!s.runner;
