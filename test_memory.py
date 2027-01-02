@@ -141,6 +141,21 @@ class Store(Base):
         self.assertIn("call me Ace", text)
         self.assertIn("freighter", text.splitlines()[1])
 
+    def test_small_talk_brings_up_only_the_name(self):
+        for note in ("I hate mining", "my sister flies a freighter called Daisy", "call me Ace"):
+            self.store.add("RED", note)
+        self.flight(NOW - DAY, fights=1)
+        recall = lambda text: self.store.recall("RED", text, NOW)
+        for text in ("how are you doing?", "nice shooting back there", "are you hurt?", "what's my name?", "thanks"):
+            self.assertEqual(recall(text), 'The player told you: "call me Ace"', text)
+        self.assertIn("mining", recall("shall we go mining?"))
+        self.assertNotIn("Daisy", recall("shall we go mining?"))
+        for text in ("where did we fly yesterday?", "do you remember Araris Hollow?", "when were we last in Araris?"):
+            self.assertIn("Yesterday: flew", recall(text), text)
+            self.assertNotIn("mining", recall(text), text)
+        for part in ("mining", "Daisy", "Ace", "Yesterday"):
+            self.assertIn(part, recall("RED, what do you remember?"))
+
     def test_erasing(self):
         f = self.flight(NOW, orders=1)
         self.store.add("RED", "secret thing")

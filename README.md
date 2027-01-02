@@ -86,7 +86,7 @@ Tick **Remembers** on a pilot's card. From then on it keeps two things between f
 - **Its flights.** The last ten one by one: where you were, how many orders it carried out, how often it fought back, covered you, broke off or finished a job.
   Older ones are added up into one line.
 
-Ask "RED, what do you remember?" or just talk: what fits goes to the model with your words, and so do your last three exchanges. Plain code writes the memory, never the
+Ask "RED, what do you remember?" or just talk: when your words touch on something it knows, that goes to the model with them. Your name and your last three exchanges always do. Plain code writes the memory, never the
 model. No order and no reflex reads it, so a pilot with a memory flies exactly like one without.
 
 Everything stays on your PC in `memory.sqlite3` beside Squadron. Copy that file along when you move to a new version. The card shows all of it, and you can erase one

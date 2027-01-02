@@ -21,6 +21,17 @@ TOLD = re.compile(r"^\W*(?:please\s+)?(?:remember|don't forget|do not forget|kee
 CALL_ME = re.compile(r"^\W*(?:please\s+)?(call me\s+(?!back\b|when\b|if\b|a\b|later\b)[\w' -]{2,30}|my name is\s+[\w' -]{2,30})\W*$", re.I)
 ASKED = re.compile(r"\b(?:do|can|did) (?:you|ya)(?: still)? (?:remember|recall|know my name)\b|\bwhat do you (?:remember|recall|know about me)\b|\bwhat(?:'s| is) my name\b|^\W*remember (?:when|me|how|us|the time)\b", re.I)
 
+FLOWN = re.compile(r"\b(flew|flown|flights?|yesterday|last time|earlier|together|been through)\b", re.I)
+NAME = re.compile(r"\bmy name\b|\bwho am i\b", re.I)
+SMALL = set("about again also been before call called could does doing done down from good have here just know like long more much name need nice over player ready "
+            "really recall remember ship ships some still talk tell than thank thanks that their them then there these they thing things this time today very want well "
+            "were what when where which will with would your you're flew times".split())
+
+
+def matter(text):
+    """The words of a line that say what it is about, cut short so that 'fights' and 'fighting' are one."""
+    return {w[:5] for w in re.findall(r"[^\W_]{4,}", text.lower()) if w not in SMALL}
+
 
 def without_name(text, name):
     return re.sub(rf"^\W*{re.escape(name)}\b[\s,.:!]*", "", text, flags=re.I)
@@ -141,15 +152,21 @@ class Memory:
     # --- for the model and for the page ------------------------------------------------------------------------
 
     def recall(self, pilot, text, now=None):
-        """What fits the player's words best, within RECALL letters: a few things told, then the last flights."""
-        asked = {w[:5] for w in re.findall(r"\w{3,}", text.lower())}
+        """What belongs to the player's words, within RECALL letters. Small talk brings up nothing but the player's name: a small model
+        works everything it is given into its answer, and then makes up the rest."""
+        asked, past = matter(text), asks(text)
         notes = [n["text"] for n in self.notes(pilot)]
-        fit = lambda n: sum(w[:5] in asked for w in set(re.findall(r"\w{3,}", n.lower())))
-        named = [n for n in notes if CALL_ME.match(n)][:1]                       # what to call you always comes along
-        rest = sorted((n for n in notes if n not in named), key=fit, reverse=True)[:5]
+        named = [n for n in notes if CALL_ME.match(n)][:1]
+        others = [n for n in notes if n not in named]
+        rest = sorted((n for n in others if asked & matter(n)), key=lambda n: len(asked & matter(n)), reverse=True)
         flights = self.flights(pilot, now)
-        lines = [f'The player told you: "{n}"' for n in named + rest] + flights[:2]
-        if len(flights) > 2:
+        flown = [f for f in flights if asked & matter(f.split(";")[0])]          # a day or a place
+        if not flown and FLOWN.search(text):
+            flown = flights
+        if past and not rest and not flown and not NAME.search(text):            # "what do you remember?"
+            rest, flown = others, flights
+        lines = [f'The player told you: "{n}"' for n in named + rest[:5]] + flown[:2]
+        if flown and len(flights) > 2:
             lines.append(f"You have flown with the player {self.count(pilot)} times.")
         out = ""
         for line in lines:
