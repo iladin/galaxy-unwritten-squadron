@@ -69,6 +69,10 @@ fighting: when several enemies are near, the model chooses the one to attack, an
 near. The ship never waits long for the model: it shoots back at once, and takes the nearest enemy if an answer is late. Breaking off when hurt, covering you
 and your orders work as before and come first.
 
+Tried in test games with one wingman against two raiders at a time: the game took every attack order and the ship went on to a second raider by itself. In made-up
+fights Qwen3.5 4B found the weakest enemy 20 times out of 20, but in the test games its choice was also the nearest one each time, so whether it wins more fights is
+not known. These tests gave orders through the mod kit, not through a companion's link as in a normal game.
+
 ### Missions that do themselves
 
 **Thanks to Rust**, who asked: "could you do this with missions? i dont really want to do the missions".
