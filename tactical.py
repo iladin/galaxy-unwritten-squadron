@@ -1,5 +1,7 @@
 """Experimental tactical controller. No game or model process is started here."""
 import json
+import time
+import urllib.error
 import urllib.request
 import threading
 
@@ -14,7 +16,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 class LocalTactics:
-    def __init__(self, key, model="unsloth/Qwen4-35B-A3B-GGUF", port=8888, timeout=120):
+    def __init__(self, key, model="unsloth/Qwen4-35B-A3B-GGUF", port=8888, timeout=45):
         if not key or type(port) is not int or not 1 <= port <= 65535:
             raise ValueError("Local inference credentials and port required")
         self.key, self.model, self.timeout = key, model, timeout
@@ -46,11 +48,22 @@ class LocalTactics:
                             {"role":"user","content":json.dumps({"friendly":friendly,"hostiles":hostiles,"current_target":current})}]}
         request = urllib.request.Request(self.url, data=json.dumps(body).encode(),
                     headers={"Authorization":"Bearer "+self.key,"Content-Type":"application/json"})
-        with self.lock, self.opener.open(request, timeout=self.timeout) as response:
-            choice = json.load(response)["choices"][0]
+        choice = self.ask(request)["choices"][0]
         if choice.get("finish_reason") != "stop":
             raise ValueError("Incomplete tactical decision")
         return validate(json.loads(choice["message"]["content"]), ally, enemies)
+
+    def ask(self, request, attempts=3):
+        """The local server now and then drops or stalls a request; the same request works a moment later."""
+        for attempt in range(attempts):
+            try:
+                with self.lock, self.opener.open(request, timeout=self.timeout) as response:
+                    return json.load(response)
+            except OSError as error:    # refused, dropped, timed out, or an HTTP status
+                refused = isinstance(error, urllib.error.HTTPError) and error.code < 500
+                if refused or attempt == attempts - 1:
+                    raise
+            time.sleep(2 ** attempt)
 
 def validate(decision, ally, enemies):
     """enemies: the ids that were offered. Anything else the model names is refused."""

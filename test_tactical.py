@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import Mock
-import io, json
+import io, json, urllib.error
+from unittest.mock import patch
 from tactical import LocalTactics, OrderRejected, execute, validate
 
 class TacticalTests(unittest.TestCase):
@@ -56,6 +57,23 @@ class TacticalTests(unittest.TestCase):
         self.assertEqual(decision["target_id"],3)
         self.assertEqual(sent["response_format"]["json_schema"]["schema"]["properties"]["target_id"]["enum"],[2,3])
         self.assertEqual(json.loads(sent["messages"][1]["content"])["current_target"],2)
+
+    def ask(self, *answers):
+        brain = LocalTactics("test")
+        brain.opener = Mock()
+        brain.opener.open.side_effect = answers
+        with patch("tactical.time.sleep"):
+            try:
+                return brain.ask(Mock()), brain.opener.open.call_count
+            except OSError as error:
+                return error, brain.opener.open.call_count
+
+    def test_stalled_model_is_asked_again(self):
+        self.assertEqual(self.ask(TimeoutError(),io.BytesIO(b"{}")),({},2))
+        self.assertEqual(self.ask(*[TimeoutError()]*3)[1],3)
+
+    def test_wrong_key_is_not_retried(self):
+        self.assertEqual(self.ask(urllib.error.HTTPError("x",401,"no",{},None))[1],1)
 
     def test_model_cannot_pick_outside_the_offer(self):
         with self.assertRaises(ValueError):
