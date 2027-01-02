@@ -10,7 +10,7 @@ from gauge import Gauge
 from link import LinkError, PilotLink, find_game, game_version, legacy_tool
 from memory import NOTE_LONG, Memory, asks, told
 from orders import understand
-from personality import PERSONALITIES, instructions, line
+from personality import PERSONALITIES, instructions, line, sounds
 from pilots import Pilot
 from roles import ROLES
 
@@ -391,7 +391,8 @@ class Squad:
         facts = ("Your ships: Lancer: hull 82%, shield 40%, following. The player's ship: hull 100%, shield 75%. "
                  "Sector: Araris Hollow. Enemies near: RJK Reaper 7 at 4.2 km.")
         start = time.perf_counter()
-        pilot = {"name": str(setup.get("name") or "RED"), "role": setup["role"], "instructions": instructions({**setup, "instructions": str(setup.get("instructions", ""))[:1500]})}
+        pilot = {"name": str(setup.get("name") or "RED"), "role": setup["role"], "instructions": instructions({**setup, "instructions": str(setup.get("instructions", ""))[:1500]}),
+                 "sounds": sounds(setup.get("personality"))}
         if setup["role"] == "helper":
             page = {"title": "Selling Ore and Mining Drones", "text": "Sell ordinary ore on the Trade page. The Assay Office at an Outpost pays for graded ores."}
             return {"answer": engine.explain(pilot, [page], text), "orders": [], "seconds": round(time.perf_counter() - start, 2), "sample": page["title"]}

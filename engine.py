@@ -214,10 +214,10 @@ class Engine:
             return word
 
     def chat(self, pilot, facts, text, memory="", lately=()):
-        """A short spoken answer. pilot: {name, role, instructions}; memory: what it remembers, as text; lately: [(said, answered)]"""
+        """A short spoken answer. pilot: {name, role, instructions}; pilot may have "sounds", exchanges in its voice; memory: what it remembers, as text; lately: [(said, answered)]"""
         system = CHAT.format(name=pilot["name"], job=JOBS.get(pilot["role"], "a wingman"), instructions=pilot["instructions"].strip())
         messages = [{"role": "system", "content": system + (REMEMBER if memory else "")}]
-        for said, answered in lately:
+        for said, answered in [*pilot.get("sounds", ()), *lately]:
             messages += [{"role": "user", "content": f"The player says: {said}"}, {"role": "assistant", "content": answered}]
         past = f"You remember:\n{memory}\n" if memory else ""
         return one_line(self._ask(messages + [{"role": "user", "content": f"{past}Facts: {facts}\nThe player says: {text}"}], 60, 1))

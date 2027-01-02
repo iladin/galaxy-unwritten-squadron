@@ -329,6 +329,8 @@ class Asked(unittest.TestCase):
         e.chat(red, "FACTS", "hello", "PAST", [("before", "yes")])
         self.assertEqual([len(m) for m in sent], [2, 4])
         self.assertEqual(sent[0][1]["content"], "Facts: FACTS\nThe player says: hello")
+        e.chat({**red, "sounds": personality.sounds("dry")}, "FACTS", "hello")
+        self.assertEqual(len(sent[2]), 6)
         self.assertTrue(sent[1][-1]["content"].startswith("You remember:\nPAST\nFacts: FACTS"))
 
 
@@ -340,6 +342,7 @@ class Personality(unittest.TestCase):
                 self.assertEqual("{s}" in text, which != "noted", text)
                 self.assertLess(len(text), 120)
         self.assertIn("breaking off", personality.line("dry", "hurt", "Lancer").lower())
+        self.assertEqual([len(personality.sounds(k)) for k in (None, "gone", "dry")], [0, 0, 2])
         self.assertEqual(personality.line(None, "cover", "Lancer"), "Lancer is covering you.")
         self.assertEqual(personality.line("gone", "cover", "Lancer"), "Lancer is covering you.")
 

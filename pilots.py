@@ -5,7 +5,7 @@ from jobs import Jobs, idle_for
 from link import LinkError, PilotLink, Released
 from memory import SECTORS, asks, told
 from orders import understand, words
-from personality import instructions, line
+from personality import instructions, line, sounds
 from roles import ROLES
 
 # reflexes, all in per cent and km
@@ -477,7 +477,7 @@ class Pilot(threading.Thread):
 
     def persona(self):
         """This pilot's settings, with the words from the game's own personality box added."""
-        return dict(self.setup, instructions=f"{instructions(self.setup)} {self.wishes}".strip())
+        return dict(self.setup, instructions=f"{instructions(self.setup)} {self.wishes}".strip(), sounds=sounds(self.setup.get("personality")))
 
     def think(self, text, view, sure=True, pages=None):
         """-> (orders, spoken answer or None)"""
