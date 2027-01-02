@@ -187,7 +187,8 @@ class AutonomyTests(unittest.TestCase):
             self.ally["hull"] += 30
             return [{"event":"ship_destroyed","ship":i} for i in (2,3)]
         result = self.both(advance,9,retreat=Mock(return_value=True))
-        self.assertEqual((result["status"],len(result["history"])),("clear",2))
+        self.assertEqual((result["status"],len(result["history"])),("clear",3))
+        self.assertTrue(result["history"][-1]["resumed"])
 
     def test_looks_more_often_when_outnumbered_or_under_fire(self):
         advance = Mock(return_value=[])

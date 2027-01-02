@@ -50,7 +50,8 @@ def run_encounter(controller, read_ships, attack, advance, ally_id, authorized, 
             retreating = False
             entry["resumed"] = True
         if authorized <= destroyed and not retreating and ally["hull"] >= retreat_below:
-            history.pop()
+            if not entry.get("resumed"):
+                history.pop()
             return result("complete" if authorized <= ordered else "clear")
         if (retreating and launch and ally.get("docked_at") and ally["hull"] >= resume_at and len(hostiles) < 2):
             answer = launch(ally_id)
