@@ -4,6 +4,8 @@ game.on("ship_destroyed", function(ev)
   kills[#kills + 1] = ev.ship .. "|" .. ev.class .. "|" .. ev.owner .. "|" .. tostring(ev.killer) .. "|" .. tostring(ev.by_player)
 end)
 
+orders = {}      -- what the raiders were told, and the game's answer
+
 -- One line a ship: id, class, owner, sector, x, y, z, hull, shield, doing, the order of an own ship
 function ships()
   local orders, rows = {}, {}
@@ -23,11 +25,13 @@ function told(what)
   return ok and "accepted" or tostring(why)
 end
 
+-- Raiders a few kilometres off, one behind the other, sent after one ship
 function raiders(class, count, target)
-  local ids = {}
+  local me, ids = game.ship_info("player"), {}
   for i = 1, count do
-    ids[i] = game.spawn_ship{ faction = "RedJackals", class = class, near = "player", name = "Raider " .. i }
-    game.order{ ship = ids[i], kind = "attack", target = target }
+    local id, why = game.spawn_ship{ faction = "RedJackals", class = class, sector = me.sector, x = me.x + 4 + 2 * i, y = me.y, z = me.z, name = "Raider " .. i }
+    ids[i] = id or 0
+    orders[#orders + 1] = id and told{ ship = id, kind = "attack", target = target } or tostring(why)
   end
   return table.concat(ids, ",")
 end
