@@ -266,6 +266,7 @@ class Manager(Base):
         self.assertEqual([(p["memory"], p["personality"]) for p in self.squad.settings["pilots"]], [(False, None), (False, None), (True, "dry"), (False, None)])
 
     def test_makes_no_file_until_it_is_wanted(self):
+        self.squad.change({"pilots": [self.card("BLUE")]})
         self.squad.change({"pilots": [self.card()]})
         self.assertEqual(self.squad.remembered(), {"RED": {"notes": [], "flights": []}})
         self.assertFalse(self.squad.memory.path.exists())

@@ -106,7 +106,7 @@ class Squad:
     def follow_names(self, old, new):
         """One pilot with a new name in the same place keeps what it remembers."""
         changed = [(a, b) for a, b in zip(old, new) if a != b]
-        if len(old) == len(new) and len(changed) == 1:
+        if len(old) == len(new) and len(changed) == 1 and self.memory.path.exists():
             try:
                 self.memory.rename(*changed[0])
             except sqlite3.Error as problem:
