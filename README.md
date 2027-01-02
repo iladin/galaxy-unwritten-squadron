@@ -146,6 +146,11 @@ with `gu_modder play`.
 
 A fan project, not affiliated with the makers of Galaxy Unwritten.
 
+## Releasing
+
+Describe the new version at the top of [CHANGELOG.md](CHANGELOG.md), raise the number in `VERSION` and push to `main`.
+[The release workflow](.github/workflows/release.yml) then adds the tag, the notes and the ZIP. A push without a new number releases nothing.
+
 ## License
 
 [MIT](LICENSE). Galaxy Unwritten, llama.cpp and the AI models belong to their makers and have their own terms.
