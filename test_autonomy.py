@@ -35,3 +35,18 @@ class AutonomyTests(unittest.TestCase):
         self.controller.decide.side_effect=lambda a,b: {"action":"observe","ship_id":1,"target_id":2}
         self.assertEqual(self.run_loop([self.ally,self.enemy],[{"event":"ship_destroyed","ship":2}])["status"],"budget_exhausted")
         self.attack.assert_not_called()
+
+    def test_two_targets_prioritize_nearest_then_reassess(self):
+        ships = [self.ally,self.enemy,self.other]
+        def advance(_):
+            target = self.attack.call_args.args[1]
+            ships[:] = [s for s in ships if s["id"] != target]
+            return [{"event":"ship_destroyed","ship":target}]
+        result = run_encounter(self.controller,lambda:ships,self.attack,advance,1,{2,3},4)
+        self.assertEqual(result["status"],"complete")
+        self.assertEqual([c.args for c in self.attack.call_args_list],[(1,3),(1,2)])
+
+    def test_partial_success_is_not_complete(self):
+        result = run_encounter(self.controller,lambda:[self.ally,self.enemy,self.other],
+                               self.attack,lambda _:[{"event":"ship_destroyed","ship":3}],1,{2,3},2)
+        self.assertEqual(result["status"],"budget_exhausted")
