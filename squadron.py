@@ -1,5 +1,5 @@
 """Squadron: runs local AI pilots for Galaxy Unwritten. Start it, then use the page it opens in your browser."""
-import argparse, collections, copy, json, os, sys, threading, time, webbrowser
+import argparse, collections, copy, json, os, sqlite3, sys, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -8,12 +8,15 @@ import spaceceo
 from engine import DO, Engine, find_server, measure, server_in
 from gauge import Gauge
 from link import LinkError, PilotLink, find_game, game_version, legacy_tool
+from memory import NOTE_LONG, Memory, asks, told
 from orders import understand
+from personality import PERSONALITIES, instructions, line
 from pilots import Pilot
 from roles import ROLES
 
 HERE = Path(__file__).resolve().parent
 SETTINGS = HERE / "squadron.json"
+MEMORY = "memory.sqlite3"         # beside the settings
 # Start with the four names proposed by the game.
 NAMES = ["RED", "BLUE", "GREEN", "GOLD", "NOVA", "ECHO", "JADE", "SKY"]
 DEFAULT = {"model": None, "device": "cpu", "threads": None, "server": "", "phrases": [], "seen": {}, "tested": {},
@@ -29,6 +32,7 @@ class Squad:
             self.settings.update(json.loads(settings.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             pass
+        self.memory = Memory(settings.parent / MEMORY)
         self.gauge, self.reading = Gauge(), None
         self.used = 0.0          # when an engine was last asked for
         self.engines, self.loading = {}, threading.Lock()     # model file -> Engine
@@ -77,7 +81,9 @@ class Squad:
                     names.add(name.lower())
                     pilots.append({"name": name, "role": p["role"], "enabled": p.get("enabled", True) is not False,
                                    "picks_targets": p["role"] == "wingman" and p.get("picks_targets") is True,
+                                   "personality": p["personality"] if p.get("personality") in PERSONALITIES else None, "memory": p["role"] != "helper" and p.get("memory") is True,
                                    "model": p.get("model") or None, "instructions": str(p.get("instructions", ""))[:1500]})
+                self.follow_names([p["name"] for p in s["pilots"]], [p["name"] for p in pilots])
                 s["pilots"] = pilots
             if "phrases" in new:
                 s["phrases"] = [[str(t)[:120], o] for t, o in new["phrases"][:60] if str(t).strip() and o in DO]
@@ -96,6 +102,49 @@ class Squad:
                 self.line_up()
             elif before != (s["model"], s["device"], s["threads"], s["server"]):
                 threading.Thread(target=self.close_engines, daemon=True).start()
+
+    def follow_names(self, old, new):
+        """One pilot with a new name in the same place keeps what it remembers."""
+        changed = [(a, b) for a, b in zip(old, new) if a != b]
+        if len(old) == len(new) and len(changed) == 1:
+            try:
+                self.memory.rename(*changed[0])
+            except sqlite3.Error as problem:
+                self.note(changed[0][1], "failed", f"memory: {problem}")
+
+    def remembered(self):
+        """What the page shows under each pilot."""
+        out = {}
+        for p in self.settings["pilots"]:
+            try:
+                # no file is made before somebody switches a memory on
+                out[p["name"]] = self.memory.page(p["name"]) if p.get("memory") or self.memory.path.exists() else {"notes": [], "flights": []}
+            except sqlite3.Error as problem:
+                out[p["name"]] = {"notes": [], "flights": [], "problem": str(problem)}
+        return out
+
+    def known(self, name):
+        if name not in [p["name"] for p in self.settings["pilots"]]:
+            raise ValueError("There is no such pilot.")
+        return name
+
+    def remember(self, name, text):
+        text = " ".join(str(text).split())
+        if not text or len(text) > NOTE_LONG:
+            raise ValueError(f"Write something of up to {NOTE_LONG} letters.")
+        try:
+            if not self.memory.add(self.known(name), text):
+                raise ValueError(f"{name} cannot remember any more. Let it forget something first.")
+        except sqlite3.Error as problem:
+            raise RuntimeError(f"The memory could not be written: {problem}") from None
+
+    def forget(self, name, note=None):
+        try:
+            self.memory.forget(self.known(name), note)
+        except sqlite3.Error as problem:
+            raise RuntimeError(f"The memory could not be changed: {problem}") from None
+        if note is None and name in self.pilots:
+            self.pilots[name].forgotten = True
 
     def available_seats(self):
         names = {p["name"].lower() for p in self.settings["pilots"]}
@@ -342,12 +391,23 @@ class Squad:
         facts = ("Your ships: Lancer: hull 82%, shield 40%, following. The player's ship: hull 100%, shield 75%. "
                  "Sector: Araris Hollow. Enemies near: RJK Reaper 7 at 4.2 km.")
         start = time.perf_counter()
-        pilot = {"name": str(setup.get("name") or "RED"), "role": setup["role"], "instructions": str(setup.get("instructions", ""))[:1500]}
+        pilot = {"name": str(setup.get("name") or "RED"), "role": setup["role"], "instructions": instructions({**setup, "instructions": str(setup.get("instructions", ""))[:1500]})}
         if setup["role"] == "helper":
             page = {"title": "Selling Ore and Mining Drones", "text": "Sell ordinary ore on the Trade page. The Assay Office at an Outpost pays for graded ores."}
             return {"answer": engine.explain(pilot, [page], text), "orders": [], "seconds": round(time.perf_counter() - start, 2), "sample": page["title"]}
+        seconds = lambda: round(time.perf_counter() - start, 2)
+        past = ()
+        if setup.get("memory") is True:
+            if told(text, pilot["name"]):
+                return {"answer": line(setup.get("personality"), "noted"), "orders": [], "seconds": seconds(), "sample": None, "only_tried": True}
+            try:
+                past = (self.memory.recall(pilot["name"], text),)
+            except sqlite3.Error:
+                pass
+            if asks(text):
+                return {"answer": engine.chat(pilot, facts, text, *past), "orders": [], "seconds": seconds()}
         found = understand(text, {"ships": ["Lancer"], "enemies": ["RJK Reaper 7"], "stations": ["Araris Hollow Outpost"]}, engine.pick, pilot["name"])
-        talk = engine.chat(pilot, facts, text) if all(do == "talk" for _, do, _ in found) else None
+        talk = engine.chat(pilot, facts, text, *past) if all(do == "talk" for _, do, _ in found) else None
         return {"answer": talk, "orders": [{"ship": s, "do": d, "target": t} for s, d, t in found], "seconds": round(time.perf_counter() - start, 2)}
 
     def install_runner(self):
@@ -364,7 +424,7 @@ class Squad:
                 "runner": find_server(self.settings["server"]),
                 "models": rows, "advice": self.advice(rows) if self.reading else None, "in_use": self.model_file() if self.reading else None,
                 "settings": {k: self.settings[k] for k in ("model", "device", "server", "pilots", "phrases", "seen")}, "threads": self.threads(),
-                "roles": ROLES, "orders": list(DO), "flying": self.flying, "crew": self.crew(), "game_says": self.game_says,
+                "roles": ROLES, "personalities": {k: p["name"] for k, p in PERSONALITIES.items()}, "memories": self.remembered(), "orders": list(DO), "flying": self.flying, "crew": self.crew(), "game_says": self.game_says,
                 "loaded": [e.name for e in list(self.engines.values()) if e.alive()], "radio": list(self.radio)[-60:],
                 "download": self.download and self.download.status(), "test": self.testing}
 
@@ -413,6 +473,7 @@ def handler(squad, port):
                            "/api/settings": lambda: squad.change(body), "/api/fly": lambda: squad.fly(body.get("on")),
                            "/api/download": lambda: squad.fetch(body["id"]), "/api/stop-download": lambda: squad.download and squad.download.stop.set(),
                            "/api/test": lambda: squad.test(body["id"]), "/api/show": lambda: squad.show(body["name"], body["what"]),
+                           "/api/remember": lambda: squad.remember(body["name"], body["text"]), "/api/forget": lambda: squad.forget(body["name"], body.get("note")),
                            "/api/rehearse": lambda: squad.rehearse(body["pilot"], str(body["text"])[:300]), "/api/install-runner": squad.install_runner}
                 if self.path not in actions:
                     return self.reply(404, {"error": "Not found"})
@@ -451,6 +512,7 @@ def main():
         squad.ending.set()
         squad.fly(False)
         squad.save()
+        squad.memory.close()
         over.set()
     del keep
 

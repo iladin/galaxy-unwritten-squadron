@@ -73,6 +73,26 @@ Tried in test games with one wingman against two raiders at a time: the game too
 fights Qwen3.5 4B found the weakest enemy 20 times out of 20, but in the test games its choice was also the nearest one each time, so whether it wins more fights is
 not known. These tests gave orders through the mod kit, not through a companion's link as in a normal game.
 
+### Personality
+
+Each pilot's card has a **Personality**: calm, cheerful, dry, gruff, formal or eager. It colours the answers of the model and also the lines a pilot says by itself,
+such as when it covers you. Your own **Instructions** still count and are added to it. Without a choice everything sounds as before.
+
+### Memory (off by default)
+
+Tick **Remembers** on a pilot's card. From then on it keeps two things between flights:
+
+- **What you tell it.** "RED, remember that I hate mining", "call me Ace". Up to 20 things, which you can also write on its card.
+- **Its flights.** The last ten one by one: where you were, how many orders it carried out, how often it fought back, covered you, broke off or finished a job.
+  Older ones are added up into one line.
+
+Ask "RED, what do you remember?" or just talk: what fits goes to the model with your words, and so do your last three exchanges. Plain code writes the memory, never the
+model. No order and no reflex reads it, so a pilot with a memory flies exactly like one without.
+
+Everything stays on your PC in `memory.sqlite3` beside Squadron. Copy that file along when you move to a new version. The card shows all of it, and you can erase one
+thing or everything. Two limits: a memory belongs to the pilot's name, not to one save, and the files in `recordings` also hold what was said, which
+**Erase everything** does not touch.
+
 ### Missions that do themselves
 
 **Thanks to Rust**, who asked: "could you do this with missions? i dont really want to do the missions".

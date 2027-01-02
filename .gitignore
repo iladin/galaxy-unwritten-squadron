@@ -4,3 +4,4 @@ recordings/
 squadron.json
 engine-*.log
 __pycache__/
+memory.sqlite3*

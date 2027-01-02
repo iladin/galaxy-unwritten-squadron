@@ -1,9 +1,11 @@
 """A pilot: one companion of the player's in the game. Fast reflexes are plain code; the shared model only understands and talks."""
-import concurrent.futures, difflib, queue, re, threading, time, urllib.error
+import concurrent.futures, difflib, queue, re, sqlite3, threading, time, urllib.error
 
 from jobs import Jobs, idle_for
 from link import LinkError, PilotLink, Released
+from memory import SECTORS, asks, told
 from orders import understand, words
+from personality import instructions, line
 from roles import ROLES
 
 # reflexes, all in per cent and km
@@ -13,6 +15,9 @@ DANGER_KM = 10        # an enemy this near counts for fleeing and defending
 SAFE_SHIELD = 80      # a ship that fled comes back with this much shield and no enemy near
 QUIET_SECONDS = 30    # game seconds without a shot at the player before escorts go back to following
 PICK_SECONDS = 6      # game seconds a ship without a target waits for the model's choice, then it takes the nearest
+WRITE_SECONDS = 30    # a flight is written down this often
+LATELY, LATELY_SECONDS = 3, 600       # how many earlier exchanges a pilot with a memory still has in its ear, and how long
+FIGHT_SECONDS = 60    # game seconds without a shot after which the next one counts as another fight
 TALKING_SECONDS = 45  # after you speak to one pilot by name, a line without a name is still meant for that one
 
 GAME_ORDER = {"clear": "clear_area", "mine": "auto_mine", "trade": "auto_trade", "resume": "continue"}
@@ -118,7 +123,7 @@ class View:
 
 
 class Pilot(threading.Thread):
-    """setup: {name, role, model, instructions}. squad: the manager, for note(), engine_for() and what the pilots share."""
+    """setup: {name, role, model, instructions, personality, memory}. squad: the manager, for note(), engine_for() and what the pilots share."""
 
     def __init__(self, setup, squad, link=PilotLink):
         super().__init__(daemon=True, name=setup["name"])
@@ -126,7 +131,7 @@ class Pilot(threading.Thread):
         self.link, self.brain = None, None
         self.stop = threading.Event()
         self.status, self.ships, self.seated = "Starting", [], False
-        self.view, self.trouble = None, None
+        self.view, self.trouble, self.memory_trouble = None, None, None
         self.asks = queue.Queue()       # what the page wants lit on the game's screen
         self.fresh()
 
@@ -138,6 +143,10 @@ class Pilot(threading.Thread):
         self.player_hit = None
         self.rest = {}          # ship id -> game time before which a refused reflex is not tried again
         self.jobs = Jobs(self.job_order, lambda: self.link.call("missions"), self.say) if self.setup["role"] == "missions" else None
+        self.flight, self.written = None, 0.0     # what this flight has brought so far, for the memory
+        self.last_shot, self.counted, self.jobs_done = None, False, 0
+        self.forgotten = False  # set by the page when you erase everything
+        self.lately = []        # (when, what the player said, what it answered)
         self.thinking = []      # (future, what was said, how sure it is mine, when)
 
     @property
@@ -168,6 +177,7 @@ class Pilot(threading.Thread):
                     if "already" in self.trouble and self.trouble.startswith("Another AI"):       # also after a crash: the game keeps the seat
                         self.status = self.trouble = f"{self.trouble}. If no other AI plays it, press Disconnect under {self.setup['name']} on the game's AI companions page."
                 finally:
+                    self.write_down(over=True)
                     if self.seated:
                         self.seated, self.ships = False, []
                         try:
@@ -206,6 +216,7 @@ class Pilot(threading.Thread):
                 self.do_jobs(view, events)
             elif not self.helper:
                 self.reflexes(view, events)
+            self.live(view)
             while not self.asks.empty():
                 try:
                     self.link.call("show", **self.asks.get(), seconds=20)
@@ -217,6 +228,52 @@ class Pilot(threading.Thread):
                 if e.get("event") == "chat" and e.get("text") and e.get("may_command"):
                     self.listen(e, view)
             self.answer(view)
+
+    # --- memory: only when it is switched on, and never in the way of flying ------------------------------------
+
+    def memory(self, do, *args):
+        """Asks the squadron's memory. None when it is off or its file cannot be used: a pilot flies on without it."""
+        store = self.setup.get("memory") and getattr(self.squad, "memory", None)
+        if not store:
+            return None
+        try:
+            return getattr(store, do)(self.setup["name"], *args)
+        except (sqlite3.Error, OSError) as problem:
+            if str(problem) != self.memory_trouble:          # said once, not every half minute
+                self.memory_trouble = str(problem)
+                self.squad.note(self.setup["name"], "failed", f"memory: {problem}")
+            return None
+
+    def count(self, what, n=1):
+        if self.flight and self.setup.get("memory"):
+            self.flight[what] += n
+
+    def live(self, view):
+        """Keeps the count of this flight. Called once for every look at the game."""
+        if not self.setup.get("memory"):
+            self.flight, self.lately = None, []
+            return
+        if self.forgotten:
+            self.forgotten, self.flight, self.lately, self.written = False, None, [], 0.0
+        if self.flight is None and time.monotonic() - self.written > WRITE_SECONDS:
+            self.flight, self.written = self.memory("begin"), time.monotonic()
+        if not self.flight:
+            return
+        here, been = view.me.get("sector_name"), self.flight["sectors"]
+        if here and here not in been:
+            self.flight["sectors"] = [*been, str(here)[:40]][-SECTORS:]
+        if self.jobs and self.jobs.done > self.jobs_done:
+            self.count("jobs", self.jobs.done - self.jobs_done)
+            self.jobs_done = self.jobs.done
+        self.write_down()
+
+    def write_down(self, over=False):
+        if self.flight and (over or time.monotonic() - self.written > WRITE_SECONDS):
+            self.written = time.monotonic()
+            if not self.forgotten and self.memory("keep", self.flight) is False:
+                self.flight = None               # erased meanwhile: count from nothing
+        if over:
+            self.flight = None
 
     # --- speaking and ordering ---------------------------------------------------------------------------------
 
@@ -230,6 +287,9 @@ class Pilot(threading.Thread):
             raise
         except LinkError as problem:  # silent while the player is on the radio, or another pilot said the same
             self.squad.note(self.setup["name"], "unsaid", str(problem))
+
+    def speak(self, which, ship):
+        self.say(line(self.setup.get("personality"), which, ship["name"]))
 
     def order(self, ship, do, view, target=None, why="player"):
         """-> None if the game took the order, else its reason."""
@@ -287,6 +347,9 @@ class Pilot(threading.Thread):
         self.escorting &= led.keys()
         self.fights = {i: f for i, f in self.fights.items() if i in led and i not in self.fled and self.setup.get("picks_targets")}
         hit = {e.get("ship") for e in events if e.get("event") == "under_fire"}
+        if hit:
+            self.counted = self.counted and view.time - self.last_shot <= FIGHT_SECONDS      # a pause makes it another fight
+            self.last_shot = view.time
         if any(e.get("event") == "player_under_fire" for e in events):
             self.player_hit = view.time
 
@@ -306,7 +369,8 @@ class Pilot(threading.Thread):
                     self.fled.add(ship["id"])
                     self.escorting.discard(ship["id"])
                     self.fights.pop(ship["id"], None)
-                    self.say(f"{ship['name']} is taking too much fire, breaking off.")
+                    self.count("fled")
+                    self.speak("hurt", ship)
                 continue
             told = self.standing.get(ship["id"])
             if ship["id"] in self.fights:
@@ -324,9 +388,14 @@ class Pilot(threading.Thread):
             if self.player_hit == view.time and view.me:
                 if not self.order(ship, "protect", view, view.me, "reflex"):
                     self.escorting.add(ship["id"])
-                    self.say(f"{ship['name']} is covering you.")
+                    self.count("covered")
+                    self.speak("cover", ship)
             elif ship["id"] in hit:
-                if not self.order(ship, "attack", view, danger[0], "reflex") and self.setup.get("picks_targets"):
+                refused = self.order(ship, "attack", view, danger[0], "reflex")
+                if not refused and not self.counted:
+                    self.count("fights")
+                    self.counted = True
+                if not refused and self.setup.get("picks_targets"):
                     self.fights[ship["id"]] = {"target": danger[0]["id"], "ask": self.ask_target(ship, view), "since": view.time}
 
         if self.escorting and view.time - (self.player_hit or 0) > QUIET_SECONDS and view.me and not view.danger(view.me):
@@ -384,10 +453,10 @@ class Pilot(threading.Thread):
         if work in ("mine", "trade"):
             if not self.order(ship, "resume", view, why="reflex"):
                 self.fled.discard(ship["id"])
-                self.say(f"{ship['name']} is going back to work.")
+                self.speak("work", ship)
         elif view.me and not self.order(ship, "protect" if self.idle_work == "protect" else "follow", view, view.me, "reflex"):
             self.fled.discard(ship["id"])
-            self.say(f"{ship['name']} is back with you.")
+            self.speak("back", ship)
 
     # --- what the player says: the model, in the background so that reflexes never wait for it -------------------
 
@@ -408,17 +477,34 @@ class Pilot(threading.Thread):
 
     def persona(self):
         """This pilot's settings, with the words from the game's own personality box added."""
-        return dict(self.setup, instructions=f"{self.setup['instructions']} {self.wishes}".strip())
+        return dict(self.setup, instructions=f"{instructions(self.setup)} {self.wishes}".strip())
 
     def think(self, text, view, sure=True, pages=None):
         """-> (orders, spoken answer or None)"""
         if pages is not None:
             return [], self.brain.explain(self.persona(), pages, text) if pages else "The handbook has nothing on that. Try other words."
+        if self.setup.get("memory"):
+            if sure != "part" and (note := told(text, self.setup["name"])):
+                kept = self.memory("add", note)
+                return [], (line(self.setup.get("personality"), "noted") if kept else
+                            "I can't remember any more. Let me forget something first." if kept is False else "I can't write that down right now.")
+            if asks(text):
+                return ([], None) if sure == "part" else ([("all", "talk", None)], self.talk(text, view))
         found = understand(text, view.names(), self.brain.pick, self.setup["name"])
         if sure == "part" and not all(do in TOGETHER for _, do, _ in found):
             return [], None                                # not an order for all of us: the one it was meant for takes it
-        talk = self.brain.chat(self.persona(), view.facts(), text) if all(do == "talk" for _, do, _ in found) else None
+        talk = self.talk(text, view) if all(do == "talk" for _, do, _ in found) else None
         return found, talk
+
+    def talk(self, text, view):
+        if not self.setup.get("memory"):
+            return self.brain.chat(self.persona(), view.facts(), text)
+        now = time.monotonic()
+        lately = [(said, answer) for at, said, answer in self.lately if now - at < LATELY_SECONDS]
+        answer = self.brain.chat(self.persona(), view.facts(), text, self.memory("recall", text) or "", lately)
+        if answer:
+            self.lately = [*self.lately, (now, text, answer)][-LATELY:]
+        return answer
 
     SMALL = set("a an and the is are was i me my do does did can could would should to of in on for at with it its this that how what where why when "
                 "which who there here please tell show explain mean means get go make have has you your from about need want use work works".split())
@@ -485,18 +571,19 @@ class Pilot(threading.Thread):
                 problems.append((ship["name"], reason(problem)))
                 continue
             done.append(ship["name"])
+            self.count("orders")
             called = "you" if thing and thing["id"] == view.me.get("id") else (thing or {}).get("name", "")
             self.standing[ship["id"]] = do
             if do == "resume":                    # back to what the role does by itself
                 self.standing.pop(ship["id"])
             self.fled.discard(ship["id"])
             self.escorting.discard(ship["id"])
-        line = ""
+        answer = ""
         if done:
-            line = f"{' and '.join(dict.fromkeys(done)) if len(done) < 3 else 'All ships'} {DONE[do].format(t=called)}."
+            answer = f"{' and '.join(dict.fromkeys(done)) if len(done) < 3 else 'All ships'} {DONE[do].format(t=called)}."
         for why in dict.fromkeys(w for _, w in problems):
-            line += f" {' and '.join(n for n, w in problems if w == why)} can't {do}: {why}."
-        return line.strip()
+            answer += f" {' and '.join(n for n, w in problems if w == why)} can't {do}: {why}."
+        return answer.strip()
 
     def find(self, do, target, ship, view):
         if do == "follow":

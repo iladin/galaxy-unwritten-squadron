@@ -85,7 +85,8 @@ function drawModels() {
 }
 function pilotsNow() {
   return [...document.querySelectorAll(".pilot")].map(e => ({ name: e.querySelector(".name").value, role: e.querySelector(".role").value,
-    enabled: e.querySelector(".enabled").checked, picks_targets: !!e.querySelector(".picks")?.checked, model: e.querySelector(".uses").value || null, instructions: e.querySelector("textarea").value }));
+    enabled: e.querySelector(".enabled").checked, picks_targets: !!e.querySelector(".picks")?.checked,
+    personality: e.querySelector(".manner").value || null, memory: !!e.querySelector(".remembers")?.checked, model: e.querySelector(".uses").value || null, instructions: e.querySelector("textarea").value }));
 }
 const savePilots = () => send("/api/settings", { pilots: pilotsNow() });
 function drawPilots() {
@@ -100,16 +101,21 @@ function drawPilots() {
     } }, ...Object.entries(s.roles).map(([k, r]) => h("option", { value: k, selected: k === p.role }, r.name)));
     const uses = h("select.uses", { onchange: e => { e.target.blur(); savePilots(); } }, h("option", { value: "" }, "The shared one"),
       ...s.models.filter(m => m.here).map(m => h("option", { value: m.id, selected: m.id === p.model }, m.name)));
+    const manner = h("select.manner", { onchange: e => { e.target.blur(); savePilots(); } }, h("option", { value: "" }, "As in the instructions"),
+      ...Object.entries(s.personalities).map(([k, name]) => h("option", { value: k, selected: k === p.personality }, name)));
     const heard = h("p.heard", { "aria-live": "polite" });
     const line = h("input", { maxLength: 200, placeholder: p.role === "helper" ? "where do I sell ore?" : "cover me, there's a raider behind us", "aria-label": `Say something to ${p.name}` });
     const card = h("article.pilot", { id: `pilot-${i}`, style: `--c:${colour(p.name)}` },
       h("div.top", {}, h("label", {}, "Name in the game", h("input.name", { value: p.name, maxLength: 20, onchange: savePilots })),
-        h("label", {}, "Role", role), h("label", {}, "Model", uses),
+        h("label", {}, "Role", role), h("label", {}, "Personality", manner), h("label", {}, "Model", uses),
         h("button", { onclick: () => send("/api/settings", { pilots: pilotsNow().filter((_, n) => n !== i) }), "aria-label": `Remove ${p.name}` }, "Remove")),
       h("div.duty", {}, h("label", {}, h("input.enabled", { type: "checkbox", checked: p.enabled !== false, onchange: savePilots }), "On duty"),
         h("p.dim", {}, s.roles[p.role].does)),
       p.role === "wingman" && h("div.duty", {}, h("label", {}, h("input.picks", { type: "checkbox", checked: p.picks_targets === true, onchange: savePilots }), "Model picks targets"),
         h("p.dim", {}, "Experimental. Shot at by several enemies, its ships attack the one the model chooses and go on to the next until none is near.")),
+      p.role !== "helper" && h("div.duty", {}, h("label", {}, h("input.remembers", { type: "checkbox", checked: p.memory === true, onchange: savePilots }), "Remembers"),
+        h("p.dim", {}, "Keeps what you tell it to remember and a short count of every flight, on this PC only. It changes how it talks, never how it flies.")),
+      h("div.memory", {}),
       h("label", {}, "Instructions: who it is and how it talks", h("textarea", { value: p.instructions, maxLength: 1500, onchange: savePilots })),
       h("div.crew", {}),
       h("form.row.try", { onsubmit: async e => {
@@ -118,7 +124,7 @@ function drawPilots() {
         heard.textContent = "Thinking. The first answer takes longer, because the model has to load.";
         const r = await post("/api/rehearse", { pilot: pilotsNow()[i], text: line.value });
         heard.textContent = !r ? "" : (r.answer ? `“${r.answer}”` : r.orders.map(o => `${o.ship === "all" ? "Every ship" : o.ship}: ${o.do}${o.target ? ` ${o.target === "player" ? "you" : o.target}` : ""}`).join("; "))
-          + `  (${r.seconds} s${r.sample ? `, from the handbook page ${r.sample}` : ""})`;
+          + `  (${r.seconds} s${r.sample ? `, from the handbook page ${r.sample}` : ""}${r.only_tried ? ", only tried out: nothing was written down" : ""})`;
       } }, line, h("button", {}, "Try it")), heard);
     return card;
   }));
@@ -153,6 +159,37 @@ function drawCrew() {
     else if (c.status !== "In the game") next = c.status;
     card.querySelector(".crew").replaceChildren(h("ol.steps", {}, ...steps.map(([t, done]) => h("li", { className: done ? "done" : "" }, t))),
       next && h("div.next", {}, typeof next === "string" ? h("p", {}, next) : next, light && h("button", { onclick: () => send("/api/show", { name: p.name, what: light }) }, "Show me in the game")) || "");
+  });
+}
+const memoryDrawn = new WeakMap(), memoryOpen = new Set();
+function drawMemories() {
+  document.querySelectorAll(".pilot").forEach((card, i) => {
+    const p = s.settings.pilots[i], box = card.querySelector(".memory"), m = p && s.memories[p.name];
+    if (!m) return;
+    const key = JSON.stringify([m, p.memory]), typing = box.contains(document.activeElement) && document.activeElement.value;
+    if (key === memoryDrawn.get(box) || typing) return;
+    memoryDrawn.set(box, key);
+    const some = m.notes.length + m.flights.length > 0;
+    if (!p.memory && !some) return box.replaceChildren();
+    const add = h("input", { maxLength: 160, placeholder: "I hate mining", "aria-label": `Something ${p.name} should remember` });
+    const erase = h("button", { type: "button", onclick: () => {
+      if (!erase.dataset.sure) { erase.dataset.sure = "1"; erase.textContent = "Press again to erase everything"; setTimeout(() => { delete erase.dataset.sure; erase.textContent = "Erase everything"; }, 5000); }
+      else send("/api/forget", { name: p.name });
+    } }, "Erase everything");
+    box.replaceChildren(h("details", { open: memoryOpen.has(p.name), ontoggle: e => memoryOpen[e.target.open ? "add" : "delete"](p.name) }, h("summary", {}, `What ${p.name} remembers (${m.notes.length + m.flights.length})${p.memory ? "" : ", not used while switched off"}`),
+      m.problem && h("p.warn", {}, m.problem),
+      m.notes.length > 0 && h("ul.notes", {}, ...m.notes.map(n => h("li", {}, h("span", {}, n.text),
+        h("button", { type: "button", "aria-label": `Forget ${n.text}`, onclick: () => send("/api/forget", { name: p.name, note: n.id }) }, "Forget")))),
+      m.flights.length > 0 && h("ul.flights", {}, ...m.flights.map(t => h("li", {}, t))),
+      !some && h("p.dim", {}, `Nothing yet. In the game say “${p.name}, remember that I hate mining”, or write it here.`),
+      p.memory && h("form.row", { onsubmit: async e => {
+        e.preventDefault();
+        const text = add.value.trim();
+        if (!text) return;
+        add.value = "";
+        if (!await send("/api/remember", { name: p.name, text })) add.value = text;
+      } }, add, h("button", {}, "Remember")),
+      some && erase));
   });
 }
 let setupKey = "", adding = false;
@@ -249,7 +286,7 @@ async function look() {
   try { s = await (await fetch("/api/state")).json(); } catch { complain("Squadron has stopped. Start it again with start-squadron.bat."); return; }
   if ($("notice").textContent.startsWith("Squadron has stopped")) complain("");
   if (!s.pc) return;
-  drawSetup(); drawGauges(); drawAdvice(); drawModels(); drawPilots(); drawCrew(); drawRest();
+  drawSetup(); drawGauges(); drawAdvice(); drawModels(); drawPilots(); drawCrew(); drawMemories(); drawRest();
 }
 $("fly").onclick = () => send("/api/fly", { on: !s.flying });
 $("install").onclick = () => send("/api/install-runner");

@@ -48,6 +48,7 @@ SHOTS = [
 
 CHAT = """You are {name}, {job} in a space game, talking to the player on the radio. {instructions}
 Answer in one short sentence, two at most. Use only the facts given. If you don't know, say so. Never promise to do something."""
+REMEMBER = "\nYou also remember earlier flights. Speak of them only when it fits, and only as they are written down. They are past, not what is happening now."
 JOBS = {"wingman": "a wingman", "guard": "the player's bodyguard", "miner": "a miner of the player's company", "trader": "a trader of the player's company"}
 TARGET = """You choose the target for a fighter in a space battle. The sooner an enemy is destroyed, the sooner its guns are silent, \
 so the best target is usually the one with the least shield, armor and hull left. Among equals take the nearest. Answer with its number only."""
@@ -212,10 +213,14 @@ class Engine:
             self.heard = {**dict(list(self.heard.items())[-20:]), text: word}
             return word
 
-    def chat(self, pilot, facts, text):
-        """A short spoken answer. pilot: {name, role, instructions}"""
+    def chat(self, pilot, facts, text, memory="", lately=()):
+        """A short spoken answer. pilot: {name, role, instructions}; memory: what it remembers, as text; lately: [(said, answered)]"""
         system = CHAT.format(name=pilot["name"], job=JOBS.get(pilot["role"], "a wingman"), instructions=pilot["instructions"].strip())
-        return one_line(self._ask([{"role": "system", "content": system}, {"role": "user", "content": f"Facts: {facts}\nThe player says: {text}"}], 60, 1))
+        messages = [{"role": "system", "content": system + (REMEMBER if memory else "")}]
+        for said, answered in lately:
+            messages += [{"role": "user", "content": f"The player says: {said}"}, {"role": "assistant", "content": answered}]
+        past = f"You remember:\n{memory}\n" if memory else ""
+        return one_line(self._ask(messages + [{"role": "user", "content": f"{past}Facts: {facts}\nThe player says: {text}"}], 60, 1))
 
     def choose_target(self, ship, enemies):
         """Which of several enemies a ship should attack first. enemies: [(km, ship)], nearest first. -> the enemy's id"""

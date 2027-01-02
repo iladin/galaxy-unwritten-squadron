@@ -27,7 +27,7 @@ textarea{resize:vertical;min-height:84px}:focus-visible{outline:2px solid var(--
 .switch{display:flex}.switch button{border-radius:0;margin-left:-1px}.switch button:first-child{border-radius:6px 0 0 6px}.switch button:last-child{border-radius:0 6px 6px 0}
 .switch [aria-pressed=true]{background:var(--go);color:var(--ink);border-color:var(--go)}
 .pilot{background:var(--panel);border-radius:8px;margin-bottom:14px;padding:18px 20px;border-top:5px solid var(--c)}
-.pilot .top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) auto;gap:12px;align-items:end}
+.pilot .top{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:12px;align-items:end}
 label{display:grid;gap:4px;color:var(--dim);font-size:14px}label>*{font-size:16px;color:var(--text)}
 .pilot .top>*{align-self:end}.pilot .top :is(input,select,button){height:46px}.pilot .name{font-size:20px;font-weight:600;color:var(--c)}.pilot .does{margin:10px 0}
 .steps{list-style:none;display:flex;flex-wrap:wrap;gap:8px 22px;margin:14px 0 0}.steps li{color:var(--dim)}.steps li::before{content:"○ "}
@@ -61,8 +61,8 @@ a{color:var(--go);text-underline-offset:4px}
 #addcrew,#installceo{border-color:var(--game);color:#ffd489}
 #addcrew:disabled{opacity:1;color:var(--dim);border-color:var(--line)}
 .shortcuts{flex-wrap:wrap;gap:10px 24px;margin-top:16px}
-.duty{margin:12px 0}.duty label{display:flex;align-items:center;white-space:nowrap;color:var(--text);font-size:16px}
-:is(.enabled, .picks){width:18px;min-height:18px;accent-color:var(--go)}
+.memory summary{cursor:pointer}.memory ul{list-style:none;padding:0;margin:10px 0}.memory li{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:6px;overflow-wrap:anywhere}.memory .flights li{color:var(--dim)}.memory details{margin-bottom:14px}.memory .row{margin:10px 0}.duty{margin:12px 0}.duty label{display:flex;align-items:center;white-space:nowrap;color:var(--text);font-size:16px}
+:is(.enabled, .picks, .remembers){width:18px;min-height:18px;accent-color:var(--go)}
 [id^=h-],.pilot{scroll-margin-top:130px}.pilot:target{outline:2px solid var(--c)}
 @media(max-width:800px){.setup{grid-template-columns:1fr}.setup section{padding:16px}header{position:static}
 [id^=h-],.pilot{scroll-margin-top:12px}.duty{align-items:start;flex-direction:column}#recruit{grid-template-columns:1fr 1fr}#recruit button{grid-column:1/-1}}
