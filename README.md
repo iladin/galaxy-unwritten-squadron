@@ -136,7 +136,7 @@ The internet is used only for downloads you start, and each model is checked aga
 ## Not tested yet
 
 Tested with game version 1.1.0 in the mod kit's test game: four pilots at once, orders, a raid, questions. Not tested: a long session in a
-normal game, voice, the effect on frame rate, mining and trading runs, running the model on the graphics card, and llama.cpp from winget.
+normal game, voice, the effect on frame rate, mining and trading runs, memory and personality in the game itself (they were tried with Qwen3.5 4B outside it), running the model on the graphics card, and llama.cpp from winget.
 
 ## For developers
 
