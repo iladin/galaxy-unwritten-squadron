@@ -2,6 +2,15 @@
 from tactical import OrderRejected, execute
 
 MAX_REFUSALS = 3   # orders the game refuses in a row before the loop gives up
+SHIELD_GONE = 10   # with two or more hostiles about, a fighter does not outlive its shield for long
+SWARM, SWARM_SHIELD = 3, 40
+SAFE_SHIELD = 50
+
+
+def must_retreat(ally, hostiles, retreat_below):
+    shield = ally.get("shield", 100)
+    return (ally["hull"] < retreat_below or hostiles >= 2 and shield <= SHIELD_GONE
+            or hostiles >= SWARM and shield <= SWARM_SHIELD)
 
 
 def run_encounter(controller, read_ships, attack, advance, ally_id, authorized, max_steps=12,
@@ -10,7 +19,9 @@ def run_encounter(controller, read_ships, attack, advance, ally_id, authorized, 
 
     attack(ally, target) must replace what the ship is doing: the game queues attack orders behind each other.
     It gives True or the game's reason for refusing. retreat(ally) does the same for breaking off to repair;
-    without it the encounter ends at low hull. The ship fights again once its hull is back at resume_at.
+    without it the encounter ends at low hull. The ship fights again once its hull is back at resume_at and its
+    shield holds. "complete": every target was ordered attacked and is destroyed. "clear": all are destroyed, but
+    others got some of them before the ship was sent.
     """
     if type(max_steps) is not int or not 1 <= max_steps <= 60:
         raise ValueError("Invalid step budget")
@@ -30,15 +41,17 @@ def run_encounter(controller, read_ships, attack, advance, ally_id, authorized, 
         ally = ships.get(ally_id)
         if not ally or ally.get("owner") != "Player" or ally.get("hull", 0) <= 0:
             return result("wingman_lost")
-        if authorized <= destroyed and ally["hull"] >= retreat_below:
-            return result("complete")
-        entry = {"step": step, "hull": ally["hull"], "decision": None}
+        hostiles = [s for s in ships.values() if s.get("owner") == "RedJackals" and s.get("hull", 0) > 0]
+        entry = {"step": step, "hull": ally["hull"], "shield": ally.get("shield"), "decision": None}
         history.append(entry)
 
-        if retreating and ally["hull"] >= resume_at:
+        if retreating and ally["hull"] >= resume_at and ally.get("shield", 100) >= SAFE_SHIELD:
             retreating = False
             entry["resumed"] = True
-        if not retreating and ally["hull"] < retreat_below:
+        if authorized <= destroyed and not retreating and ally["hull"] >= retreat_below:
+            history.pop()
+            return result("complete" if authorized <= ordered else "clear")
+        if not retreating and must_retreat(ally, len(hostiles) if retreat else 0, retreat_below):
             if retreat is None:
                 return result("low_hull")
             answer = retreat(ally_id)
@@ -49,8 +62,7 @@ def run_encounter(controller, read_ships, attack, advance, ally_id, authorized, 
                 entry["refused"] = f"Retreat rejected: {answer or 'no reason given'}"
                 refusals += 1
         elif not retreating:
-            candidates = sorted((s for i, s in ships.items() if i in authorized - destroyed
-                                 and s.get("owner") == "RedJackals" and s.get("hull", 0) > 0),
+            candidates = sorted((s for s in hostiles if s["id"] in authorized - destroyed),
                                 key=lambda s: (s.get("distance", float("inf")), s["id"]))
             if candidates:
                 try:
@@ -72,12 +84,12 @@ def run_encounter(controller, read_ships, attack, advance, ally_id, authorized, 
         if refusals >= MAX_REFUSALS:
             return result("orders_refused")
 
-        for event in advance(5):
-            if event.get("event") == "ship_destroyed" and event.get("ship") in ordered:
+        for event in advance(2 if ally.get("shield", 100) < 100 else 5):   # look more often under fire
+            if event.get("event") == "ship_destroyed" and event.get("ship") in authorized:
                 destroyed.add(event["ship"])
         if engaged in destroyed:
             engaged = None
     # Final observation must still confirm the friendly survives.
     ally = next((s for s in read_ships() if s["id"] == ally_id), None)
-    done = authorized <= destroyed and ally and ally.get("owner") == "Player" and ally.get("hull", 0) >= retreat_below
-    return result("complete" if done else "budget_exhausted")
+    done = authorized <= destroyed and not retreating and ally and ally.get("owner") == "Player" and ally.get("hull", 0) >= retreat_below
+    return result("budget_exhausted" if not done else "complete" if authorized <= ordered else "clear")

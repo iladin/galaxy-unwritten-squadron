@@ -33,7 +33,7 @@ class AutonomyTests(unittest.TestCase):
 
     def test_observe_is_not_attack(self):
         self.controller.choose.side_effect=lambda a,b,c: {"action":"observe","ship_id":1,"target_id":2}
-        self.assertEqual(self.run_loop([self.ally,self.enemy],[{"event":"ship_destroyed","ship":2}])["status"],"budget_exhausted")
+        self.assertEqual(self.run_loop([self.ally,self.enemy],[{"event":"ship_destroyed","ship":2}])["status"],"clear")
         self.attack.assert_not_called()
 
     def test_two_targets_offered_nearest_first_then_reassessed(self):
@@ -91,7 +91,8 @@ class AutonomyTests(unittest.TestCase):
 
     def test_refused_order_keeps_reason_and_tries_again(self):
         self.attack.side_effect = ["Too many orders", True]
-        result = self.run_loop([self.ally,self.enemy],[{"event":"ship_destroyed","ship":2}],3)
+        gone = lambda _: [{"event":"ship_destroyed","ship":2}] if self.attack.call_count == 2 else []
+        result = run_encounter(self.controller,lambda:[self.ally,self.enemy],self.attack,gone,1,{2},3)
         self.assertIn("Too many orders", result["history"][0]["refused"])
         self.assertEqual(result["status"],"complete")
 
@@ -119,6 +120,45 @@ class AutonomyTests(unittest.TestCase):
         retreat.assert_called_once_with(1)
         self.assertEqual(result["status"],"complete")
         self.assertEqual([h["step"] for h in result["history"] if h["decision"]],[4])
+
+    def test_shield_gone_against_two_breaks_off_before_the_hull_goes(self):
+        self.ally["shield"] = 0
+        retreat = Mock(return_value=True)
+        result = self.both(steps=1,retreat=retreat)
+        retreat.assert_called_once_with(1)
+        self.attack.assert_not_called()
+        self.assertTrue(result["history"][0]["retreat"])
+
+    def test_shield_gone_against_one_keeps_fighting(self):
+        self.ally["shield"] = 0
+        retreat = Mock(return_value=True)
+        run_encounter(self.controller,lambda:[self.ally,self.enemy],self.attack,lambda _:[],1,{2},1,retreat=retreat)
+        retreat.assert_not_called()
+        self.attack.assert_called_once_with(1,2)
+
+    def test_does_not_return_before_the_shield_holds(self):
+        self.ally["shield"] = 5
+        retreat = Mock(return_value=True)
+        def advance(_):
+            self.ally["shield"] += 15
+            return []
+        result = self.both(advance,4,retreat=retreat)
+        self.assertEqual([h["step"] for h in result["history"] if h.get("resumed")],[3])
+
+    def test_targets_lost_to_others_while_retreating_wait_for_repair(self):
+        self.ally["hull"] = 20
+        def advance(_):
+            self.ally["hull"] += 30
+            return [{"event":"ship_destroyed","ship":i} for i in (2,3)]
+        result = self.both(advance,9,retreat=Mock(return_value=True))
+        self.assertEqual((result["status"],len(result["history"])),("clear",2))
+
+    def test_looks_more_often_under_fire(self):
+        advance = Mock(return_value=[])
+        self.both(advance,1)
+        self.ally["shield"] = 60
+        self.both(advance,1)
+        self.assertEqual([c.args[0] for c in advance.call_args_list],[5,2])
 
     def test_refused_retreat_is_bounded_and_never_attacks(self):
         self.ally["hull"] = 10
