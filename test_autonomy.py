@@ -8,7 +8,7 @@ class AutonomyTests(unittest.TestCase):
         self.enemy = {"id":2,"owner":"RedJackals","hull":100,"distance":2}
         self.other = {"id":3,"owner":"RedJackals","hull":100,"distance":1}
         self.controller = Mock()
-        self.controller.decide.side_effect = lambda a,b: {"action":"attack","ship_id":a["id"],"target_id":b["id"]}
+        self.controller.choose.side_effect = lambda a,b,c: {"action":"attack","ship_id":a["id"],"target_id":b[0]["id"]}
         self.attack = Mock(return_value=True)
 
     def run_loop(self, ships, events, steps=2):
@@ -32,11 +32,11 @@ class AutonomyTests(unittest.TestCase):
         self.attack.assert_not_called()
 
     def test_observe_is_not_attack(self):
-        self.controller.decide.side_effect=lambda a,b: {"action":"observe","ship_id":1,"target_id":2}
+        self.controller.choose.side_effect=lambda a,b,c: {"action":"observe","ship_id":1,"target_id":2}
         self.assertEqual(self.run_loop([self.ally,self.enemy],[{"event":"ship_destroyed","ship":2}])["status"],"budget_exhausted")
         self.attack.assert_not_called()
 
-    def test_two_targets_prioritize_nearest_then_reassess(self):
+    def test_two_targets_offered_nearest_first_then_reassessed(self):
         ships = [self.ally,self.enemy,self.other]
         def advance(_):
             target = self.attack.call_args.args[1]
@@ -50,3 +50,87 @@ class AutonomyTests(unittest.TestCase):
         result = run_encounter(self.controller,lambda:[self.ally,self.enemy,self.other],
                                self.attack,lambda _:[{"event":"ship_destroyed","ship":3}],1,{2,3},2)
         self.assertEqual(result["status"],"budget_exhausted")
+
+    def pick(self, *targets):
+        picks = iter(targets)
+        self.controller.choose.side_effect = lambda a,b,c: {"action":"attack","ship_id":1,"target_id":next(picks)}
+
+    def both(self, advance=lambda _:[], steps=4, **more):
+        return run_encounter(self.controller,lambda:[self.ally,self.enemy,self.other],self.attack,advance,1,{2,3},steps,**more)
+
+    def test_model_may_choose_the_farther_target(self):
+        self.pick(2)
+        self.both(steps=1)
+        self.attack.assert_called_once_with(1,2)
+
+    def test_unoffered_target_is_never_attacked(self):
+        self.pick(99, 1)
+        result = self.both(steps=2)
+        self.attack.assert_not_called()
+        self.assertTrue(all("skipped" in h for h in result["history"]))
+
+    def test_same_target_is_ordered_once(self):
+        def advance(_):
+            self.ally["order"] = "Attack"
+            return []
+        self.pick(3,3,3)
+        self.both(advance,3)
+        self.attack.assert_called_once_with(1,3)
+
+    def test_order_given_again_when_ship_stopped_attacking(self):
+        self.ally["order"] = "Follow"
+        self.pick(3,3)
+        self.both(steps=2)
+        self.assertEqual(self.attack.call_count,2)
+
+    def test_changing_target_orders_again(self):
+        self.ally["order"] = "Attack"
+        self.pick(3,2)
+        self.both(steps=2)
+        self.assertEqual([c.args for c in self.attack.call_args_list],[(1,3),(1,2)])
+
+    def test_refused_order_keeps_reason_and_tries_again(self):
+        self.attack.side_effect = ["Too many orders", True]
+        result = self.run_loop([self.ally,self.enemy],[{"event":"ship_destroyed","ship":2}],3)
+        self.assertIn("Too many orders", result["history"][0]["refused"])
+        self.assertEqual(result["status"],"complete")
+
+    def test_gives_up_when_always_refused(self):
+        self.attack.return_value = "Not armed"
+        self.assertEqual(self.both(steps=12)["status"],"orders_refused")
+        self.assertEqual(self.attack.call_count,3)
+
+    def test_target_gone_while_model_thinks(self):
+        reads = iter([[self.ally,self.enemy],[self.ally],[self.ally]])
+        result = run_encounter(self.controller,lambda:next(reads),self.attack,lambda _:[],1,{2},1)
+        self.assertEqual(result["history"][0]["skipped"],"Stale tactical target")
+        self.attack.assert_not_called()
+
+    def test_retreats_repairs_and_returns(self):
+        hulls = iter([20,50,79,80])
+        self.ally["hull"] = 34
+        retreat = Mock(return_value=True)
+        def advance(_):
+            if self.attack.called:
+                return [{"event":"ship_destroyed","ship":2}]
+            self.ally["hull"] = next(hulls)
+            return []
+        result = run_encounter(self.controller,lambda:[self.ally,self.enemy],self.attack,advance,1,{2},8,retreat=retreat)
+        retreat.assert_called_once_with(1)
+        self.assertEqual(result["status"],"complete")
+        self.assertEqual([h["step"] for h in result["history"] if h["decision"]],[4])
+
+    def test_refused_retreat_is_bounded_and_never_attacks(self):
+        self.ally["hull"] = 10
+        retreat = Mock(return_value="Docking refused")
+        self.assertEqual(self.both(steps=12,retreat=retreat)["status"],"orders_refused")
+        self.assertEqual(retreat.call_count,3)
+        self.attack.assert_not_called()
+
+    def test_bad_thresholds(self):
+        with self.assertRaises(ValueError):
+            self.both(retreat_below=90,resume_at=80)
+
+
+if __name__ == "__main__":
+    unittest.main()
