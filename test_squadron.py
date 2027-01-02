@@ -1,5 +1,5 @@
 """Checks without the game or a model: python test_squadron.py"""
-import hashlib, http.server, json, tempfile, threading, time, unittest, urllib.error, urllib.request
+import concurrent.futures, hashlib, http.server, json, tempfile, threading, time, unittest, urllib.error, urllib.request
 from pathlib import Path
 
 import engine, models, squadron
@@ -132,6 +132,118 @@ class Reflexes(unittest.TestCase):
         for t in (10, 12, 14):
             p.reflexes(state(t, {"order": "Hold position"}, 0), [])
         self.assertEqual(p.link.orders, ["auto_mine"])
+
+
+class PicksTargets(unittest.TestCase):
+    """The option in which the model chooses whom a wingman attacks."""
+
+    def setUp(self):
+        self.p = pilot()
+        self.p.setup["picks_targets"] = True
+        self.asked, self.choices, self.targets = [], [], []
+        outer = self
+
+        class Worker:
+            def submit(self, fn, ship, enemies):
+                outer.asked.append([t["id"] for _, t in enemies])
+                outer.choices.append(concurrent.futures.Future())
+                return outer.choices[-1]
+        self.p.worker, self.p.brain = Worker(), type("Brain", (), {"choose_target": None})()
+        call = self.p.link.call
+
+        def noted(tool, **args):
+            if tool == "order" and args["order"] == "attack":
+                self.targets.append(args["target"])
+            return call(tool, **args)
+        self.p.link.call = noted
+
+    def step(self, at, enemies=3, gone=(), hit=False, **ship):
+        view = state(at, {"order": "Attack", **ship}, enemies)
+        view.enemies = [e for e in view.enemies if e["id"] not in gone]
+        self.p.reflexes(view, [{"event": "under_fire", "ship": 2}] if hit else [])
+
+    def begin(self, enemies=3):
+        self.step(10, enemies, hit=True, order="Follow me")
+
+    def test_shoots_back_at_once_then_takes_the_models_choice(self):
+        self.begin()
+        self.assertEqual((self.targets, self.asked), ([10], [[10, 11, 12]]))
+        self.choices[0].set_result(12)
+        self.step(12)
+        self.assertEqual(self.targets, [10, 12])
+
+    def test_is_asked_once_for_each_target(self):
+        self.begin()
+        self.choices[0].set_result(10)
+        for at in (12, 14, 16):
+            self.step(at)
+        self.assertEqual((self.targets, len(self.asked)), ([10], 1))
+
+    def test_goes_on_to_the_next_until_none_is_near(self):
+        self.begin()
+        self.choices[0].set_result(10)
+        self.step(12)
+        self.step(14, gone=[10])
+        self.assertEqual(self.asked[1], [11, 12])
+        self.choices[1].set_result(12)
+        self.step(16, gone=[10])
+        self.step(18, gone=[10, 12])                      # one left: nothing to choose
+        self.assertEqual((self.targets, len(self.asked)), ([10, 12, 11], 2))
+        self.step(20, gone=[10, 11, 12])
+        self.assertEqual(self.p.fights, {})
+
+    def test_a_slow_or_broken_model_does_not_stop_the_fight(self):
+        for broken in (False, True):
+            with self.subTest(broken=broken):
+                self.setUp()
+                self.begin()
+                self.choices[0].set_result(10)
+                self.step(12)
+                self.step(14, gone=[10])
+                if broken:
+                    self.choices[1].set_exception(ValueError("nonsense"))
+                self.step(22, gone=[10])
+                self.assertEqual(self.targets, [10, 11])
+
+    def test_a_choice_that_is_gone_is_not_attacked(self):
+        self.begin()
+        self.choices[0].set_result(12)
+        self.step(12, gone=[12])
+        self.assertEqual(self.targets, [10])
+
+    def test_breaks_off_and_obeys_as_before(self):
+        self.begin()
+        self.step(12, shield=0, armor=30)
+        self.assertEqual((self.p.link.orders[-1], self.p.fights), ("retreat", {}))
+        self.setUp()
+        self.begin()
+        self.p.standing[2] = "hold"
+        self.choices[0].set_result(12)
+        self.step(12, order="Hold position")
+        self.assertEqual((self.targets, self.p.fights), ([10], {}))
+
+    def test_covering_the_player_comes_first(self):
+        self.begin()
+        view = state(12, {"order": "Follow me"}, 3)
+        self.p.reflexes(view, [{"event": "player_under_fire"}])
+        self.assertEqual((self.p.link.orders[-1], self.p.fights), ("protect", {}))
+
+    def test_off_by_default(self):
+        self.p.setup.pop("picks_targets")
+        self.begin()
+        self.assertEqual((self.targets, self.asked, self.p.fights), ([10], [], {}))
+
+    def test_the_model_answers_with_a_number_from_the_list(self):
+        brain = engine.Engine.__new__(engine.Engine)
+        seen = []
+        brain._ask = lambda messages, most, place, grammar: seen.append((messages[1]["content"], grammar)) or "2"
+        enemies = [(1.0, {"id": 50, "class": "Reaper", "hull": 100, "shield": 100}), (2.5, {"id": 51, "class": "Reaper", "hull": 20, "shield": 0})]
+        self.assertEqual(brain.choose_target({"class": "Lancer", "hull": 90}, enemies), 51)
+        self.assertIn("2: Reaper, shield 0%, hull 20%, 2.5 km away", seen[0][0])
+        self.assertEqual(seen[0][1], 'root ::= "1" | "2"')
+        brain._ask = lambda *_: "7"
+        with self.assertRaises(ValueError):
+            brain.choose_target({"class": "Lancer"}, enemies)
 
 
 class MissionCrew(unittest.TestCase):

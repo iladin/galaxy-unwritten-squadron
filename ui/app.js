@@ -85,7 +85,7 @@ function drawModels() {
 }
 function pilotsNow() {
   return [...document.querySelectorAll(".pilot")].map(e => ({ name: e.querySelector(".name").value, role: e.querySelector(".role").value,
-    enabled: e.querySelector(".enabled").checked, model: e.querySelector(".uses").value || null, instructions: e.querySelector("textarea").value }));
+    enabled: e.querySelector(".enabled").checked, picks_targets: !!e.querySelector(".picks")?.checked, model: e.querySelector(".uses").value || null, instructions: e.querySelector("textarea").value }));
 }
 const savePilots = () => send("/api/settings", { pilots: pilotsNow() });
 function drawPilots() {
@@ -108,6 +108,8 @@ function drawPilots() {
         h("button", { onclick: () => send("/api/settings", { pilots: pilotsNow().filter((_, n) => n !== i) }), "aria-label": `Remove ${p.name}` }, "Remove")),
       h("div.duty", {}, h("label", {}, h("input.enabled", { type: "checkbox", checked: p.enabled !== false, onchange: savePilots }), "On duty"),
         h("p.dim", {}, s.roles[p.role].does)),
+      p.role === "wingman" && h("div.duty", {}, h("label", {}, h("input.picks", { type: "checkbox", checked: p.picks_targets === true, onchange: savePilots }), "Model picks targets"),
+        h("p.dim", {}, "Experimental. Shot at by several enemies, its ships attack the one the model chooses and go on to the next until none is near.")),
       h("label", {}, "Instructions: who it is and how it talks", h("textarea", { value: p.instructions, maxLength: 1500, onchange: savePilots })),
       h("div.crew", {}),
       h("form.row.try", { onsubmit: async e => {

@@ -49,6 +49,8 @@ SHOTS = [
 CHAT = """You are {name}, {job} in a space game, talking to the player on the radio. {instructions}
 Answer in one short sentence, two at most. Use only the facts given. If you don't know, say so. Never promise to do something."""
 JOBS = {"wingman": "a wingman", "guard": "the player's bodyguard", "miner": "a miner of the player's company", "trader": "a trader of the player's company"}
+TARGET = """You choose the target for a fighter in a space battle. The sooner an enemy is destroyed, the sooner its guns are silent, \
+so the best target is usually the one with the least shield, armor and hull left. Among equals take the nearest. Answer with its number only."""
 HELP = """You are {name}, who explains a space game to its player. {instructions}
 Answer the question in one or two short sentences, only from the handbook pages given, with keys and names as they stand there. \
 If the pages do not answer it, say that the handbook does not say."""
@@ -214,6 +216,19 @@ class Engine:
         """A short spoken answer. pilot: {name, role, instructions}"""
         system = CHAT.format(name=pilot["name"], job=JOBS.get(pilot["role"], "a wingman"), instructions=pilot["instructions"].strip())
         return one_line(self._ask([{"role": "system", "content": system}, {"role": "user", "content": f"Facts: {facts}\nThe player says: {text}"}], 60, 1))
+
+    def choose_target(self, ship, enemies):
+        """Which of several enemies a ship should attack first. enemies: [(km, ship)], nearest first. -> the enemy's id"""
+        def line(s, far=None):
+            facts = [f"{k} {round(s[k])}%" for k in ("shield", "armor", "hull") if isinstance(s.get(k), (int, float))]
+            return ", ".join([str(s.get("class") or s.get("name") or "ship"), *facts, *([f"{far:.1f} km away"] if far is not None else [])])
+        enemies = enemies[:9]
+        listed = "\n".join(f"{i}: {line(s, far)}" for i, (far, s) in enumerate(enemies, 1))
+        number = self._ask([{"role": "system", "content": TARGET}, {"role": "user", "content": f"Your ship: {line(ship)}\nEnemies:\n{listed}"}],
+                           3, 1, "root ::= " + " | ".join(f'"{i}"' for i in range(1, len(enemies) + 1)))
+        if not number.isdigit() or not 1 <= int(number) <= len(enemies):
+            raise ValueError("The model named no enemy from the list.")
+        return enemies[int(number) - 1][1]["id"]
 
     def explain(self, pilot, pages, question):
         """An answer from the game's handbook. pages: [{title, text, keys}]"""

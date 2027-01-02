@@ -1,0 +1,7 @@
+[
+ { "id": "far_home", "hex": [-4, 0], "owner": "Meridian", "capital": true, "name": "Far Home" },
+ { "id": "way_1", "hex": [-3, 0], "owner": "none", "name": "Way One", "fields": [] },
+ { "id": "way_2", "hex": [-2, 0], "owner": "none", "name": "Way Two", "fields": [] },
+ { "id": "way_3", "hex": [-1, 0], "owner": "none", "name": "Way Three", "fields": [] },
+ { "id": "range", "hex": [0, 0], "owner": "none", "name": "Range", "fields": [] }
+]

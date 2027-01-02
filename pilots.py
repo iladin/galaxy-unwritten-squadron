@@ -12,6 +12,7 @@ SWARM, SWARM_SHIELD = 3, 40   # this many enemies near: retreat already at this 
 DANGER_KM = 10        # an enemy this near counts for fleeing and defending
 SAFE_SHIELD = 80      # a ship that fled comes back with this much shield and no enemy near
 QUIET_SECONDS = 30    # game seconds without a shot at the player before escorts go back to following
+PICK_SECONDS = 6      # game seconds a ship without a target waits for the model's choice, then it takes the nearest
 TALKING_SECONDS = 45  # after you speak to one pilot by name, a line without a name is still meant for that one
 
 GAME_ORDER = {"clear": "clear_area", "mine": "auto_mine", "trade": "auto_trade", "resume": "continue"}
@@ -133,6 +134,7 @@ class Pilot(threading.Thread):
         self.standing = {}      # ship id -> the action the player asked of it last
         self.fled = set()
         self.escorting = set()  # ships sent to cover the player by reflex
+        self.fights = {}        # ship id -> {target, ask, since}: fights in which the model picks the targets
         self.player_hit = None
         self.rest = {}          # ship id -> game time before which a refused reflex is not tried again
         self.jobs = Jobs(self.job_order, lambda: self.link.call("missions"), self.say) if self.setup["role"] == "missions" else None
@@ -283,6 +285,7 @@ class Pilot(threading.Thread):
         led = {s["id"]: s for s in view.led}
         self.fled &= led.keys()
         self.escorting &= led.keys()
+        self.fights = {i: f for i, f in self.fights.items() if i in led and i not in self.fled and self.setup.get("picks_targets")}
         hit = {e.get("ship") for e in events if e.get("event") == "under_fire"}
         if any(e.get("event") == "player_under_fire" for e in events):
             self.player_hit = view.time
@@ -302,9 +305,15 @@ class Pilot(threading.Thread):
                 if not self.order(ship, "retreat", view, why="reflex"):
                     self.fled.add(ship["id"])
                     self.escorting.discard(ship["id"])
+                    self.fights.pop(ship["id"], None)
                     self.say(f"{ship['name']} is taking too much fire, breaking off.")
                 continue
             told = self.standing.get(ship["id"])
+            if ship["id"] in self.fights:
+                if told in (None, "follow") and danger and self.player_hit != view.time:
+                    self.fight_on(ship, view)
+                    continue
+                del self.fights[ship["id"]]            # over, or the ship is wanted elsewhere
             order = ship.get("order") or ""
             idle = order.startswith(("Hold", "No orders", "Follow")) and not doing.startswith(("Docked", "Engaging"))
             if told is None and order.startswith(("Hold", "No orders")) and self.idle_work and not danger:
@@ -317,12 +326,41 @@ class Pilot(threading.Thread):
                     self.escorting.add(ship["id"])
                     self.say(f"{ship['name']} is covering you.")
             elif ship["id"] in hit:
-                self.order(ship, "attack", view, danger[0], "reflex")
+                if not self.order(ship, "attack", view, danger[0], "reflex") and self.setup.get("picks_targets"):
+                    self.fights[ship["id"]] = {"target": danger[0]["id"], "ask": self.ask_target(ship, view), "since": view.time}
 
         if self.escorting and view.time - (self.player_hit or 0) > QUIET_SECONDS and view.me and not view.danger(view.me):
             for i in list(self.escorting):
                 self.order(led[i], "follow", view, view.me, "reflex")
             self.escorting.clear()
+
+    def ask_target(self, ship, view):
+        """Asks the model whom to attack, in the background. None when there is nothing to choose."""
+        enemies = [(d, t) for d, t in view.near(ship, view.enemies) if d <= DANGER_KM]
+        return self.worker.submit(self.brain.choose_target, ship, enemies) if len(enemies) > 1 else None
+
+    def fight_on(self, ship, view):
+        """One step of a fight in which the model picks the targets. It is asked once when the fight begins and once for every
+        new target, never in between: a ship that keeps changing its mind hits nobody."""
+        fight, near = self.fights[ship["id"]], {t["id"]: t for t in view.danger(ship)}
+        lost, pick = fight["target"] not in near, None
+        if lost and fight["target"] is not None:
+            fight.update(target=None, ask=self.ask_target(ship, view), since=view.time)
+        if fight["ask"] and fight["ask"].done():
+            try:
+                pick = near.get(fight["ask"].result())
+            except (OSError, ValueError, KeyError) as problem:
+                self.squad.note(self.setup["name"], "failed", f"choosing a target: {problem}")
+            fight["ask"] = None
+        elif fight["ask"] and view.time - fight["since"] > PICK_SECONDS:
+            fight["ask"] = None                        # too slow: that choice is about a fight that has moved on
+        if lost and not pick and not fight["ask"]:
+            pick = next(iter(near.values()))
+        if pick and pick["id"] != fight["target"]:
+            if self.order(ship, "attack", view, pick, "reflex"):
+                del self.fights[ship["id"]]
+            else:
+                fight["target"] = pick["id"]
 
     def start_work(self, ship, view):
         """What the role does with a ship that nobody has given an order."""

@@ -83,10 +83,19 @@ class AutonomyTests(unittest.TestCase):
         self.both(steps=2)
         self.assertEqual(self.attack.call_count,2)
 
-    def test_changing_target_orders_again(self):
+    def test_model_is_asked_again_only_when_the_fight_changes(self):
+        ships = [self.ally,self.enemy,self.other]
         self.ally["order"] = "Attack"
         self.pick(3,2)
-        self.both(steps=2)
+        late = {"id":4,"owner":"RedJackals","hull":100,"distance":3}
+        def advance(_):
+            if advance.calls == 2:
+                ships.append(late)
+            advance.calls += 1
+            return []
+        advance.calls = 0
+        run_encounter(self.controller,lambda:ships,self.attack,advance,1,{2,3,4},5)
+        self.assertEqual(self.controller.choose.call_count,2)
         self.assertEqual([c.args for c in self.attack.call_args_list],[(1,3),(1,2)])
 
     def test_refused_order_keeps_reason_and_tries_again(self):

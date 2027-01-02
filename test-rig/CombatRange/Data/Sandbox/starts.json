@@ -1,0 +1,7 @@
+[
+ { "id": "Normal", "name": "The range", "description": "Test only.", "ship": "Wayfarer", "credits": 100000, "difficulty": 25, "place": "sector:range" },
+ { "id": "Trader", "remove": true },
+ { "id": "Miner", "remove": true },
+ { "id": "Pirate", "remove": true },
+ { "id": "Enlisted", "remove": true }
+]

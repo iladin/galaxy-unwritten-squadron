@@ -76,6 +76,7 @@ class Squad:
                         raise ValueError(f"{name} has no role.")
                     names.add(name.lower())
                     pilots.append({"name": name, "role": p["role"], "enabled": p.get("enabled", True) is not False,
+                                   "picks_targets": p["role"] == "wingman" and p.get("picks_targets") is True,
                                    "model": p.get("model") or None, "instructions": str(p.get("instructions", ""))[:1500]})
                 s["pilots"] = pilots
             if "phrases" in new:

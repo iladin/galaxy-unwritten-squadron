@@ -32,7 +32,7 @@ def run_encounter(controller, read_ships, attack, advance, ally_id, authorized, 
     if ally_id in authorized or not authorized:
         raise ValueError("Invalid target authorization")
     ordered, destroyed, history = set(), set(), []
-    engaged, retreating, refusals = None, False, 0
+    engaged, known, retreating, refusals = None, set(), False, 0
 
     def result(status):
         return {"status": status, "destroyed": sorted(destroyed), "history": history}
@@ -72,7 +72,11 @@ def run_encounter(controller, read_ships, attack, advance, ally_id, authorized, 
         elif not retreating:
             candidates = sorted((s for s in hostiles if s["id"] in authorized - destroyed),
                                 key=lambda s: (s.get("distance", float("inf")), s["id"]))
-            if candidates:
+            offered = {s["id"] for s in candidates}
+            if engaged in offered and offered <= known and ally.get("order") == "Attack":
+                entry["kept"] = True    # asked again every step, the model went back and forth between two equals
+            elif candidates:
+                known = offered
                 try:
                     decision = entry["decision"] = controller.choose(ally, candidates, engaged)
                     target = next((s for s in candidates if s["id"] == decision["target_id"]), None)

@@ -1,0 +1,20 @@
+{
+  "id": "CombatRange",
+  "name": "Combat Range (test only)",
+  "version": "1.0",
+  "author": "",
+  "description": "An empty sector that nobody owns, far from every patrol: what is destroyed here was destroyed by the ships under test. Safe to delete.",
+  "format": 2,
+  "game_version": "1.1.4",
+  "tags": ["Scenario", "Galaxy", "Factions", "Scripts"],
+  "modes": ["sandbox"],
+  "kind": "scenario",
+  "scenario": {
+    "title": ["COMBAT", "RANGE"],
+    "tagline": "Test only",
+    "goal": "Test only.",
+    "credits": "Test rig of Galaxy Unwritten Squadron.",
+    "missions": false,
+    "new_game": { "galaxy": false, "threats": false, "assists": false }
+  }
+}

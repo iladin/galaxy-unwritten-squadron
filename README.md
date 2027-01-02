@@ -62,6 +62,13 @@ with the game's `-SFAiPilotDir=` option, set `GU_PILOT_DIR` to that same folder 
 Every role except the helper also takes your orders: "Everyone, protect me", "BLUE, hold your position", "Kestrel, dock at the outpost".
 An order you give stands until you say "back to work". No pilot can fly your own ship.
 
+### Model picks targets (experimental, off by default)
+
+A wingman that is shot at attacks the nearest enemy, and without this option that is all it does by itself. With **Model picks targets** on its card, it keeps
+fighting: when several enemies are near, the model chooses the one to attack, and when that one is gone the ship goes on to the next until none is
+near. The ship never waits long for the model: it shoots back at once, and takes the nearest enemy if an answer is late. Breaking off when hurt, covering you
+and your orders work as before and come first.
+
 ### Missions that do themselves
 
 **Thanks to Rust**, who asked: "could you do this with missions? i dont really want to do the missions".
@@ -79,7 +86,7 @@ to you. Surveys, escorts, target practice, mining, jobs that need something pick
 - The model is loaded once, in one `llama-server` on the processor. A second pilot adds about 30 MB, not another model.
 - An order that several pilots hear is worked out once.
 - A pilot can have a model of its own. That one is loaded beside the shared one and needs its own memory.
-- The model only picks one of 14 orders or writes a short answer. Ships, targets and reflexes are plain code, so they never wait for it.
+- The model only picks one of 14 orders or writes a short answer. Ships, targets and reflexes are plain code, so they never wait for it. The one exception is the option **Model picks targets**.
 
 ## How a model is recommended
 
@@ -110,7 +117,8 @@ normal game, voice, the effect on frame rate, mining and trading runs, running t
 ## For developers
 
 No packages to install. `python -m unittest` runs the checks without the game or a model, `python bench.py models\*.gguf --show`
-compares models. `test-rig/SquadronRig` is the mod used for test games with `gu_modder play`.
+compares models. `test-rig/SquadronRig` and `test-rig/CombatRange` (a sector without patrols, for fights) are the mods used for test games
+with `gu_modder play`.
 
 A fan project, not affiliated with the makers of Galaxy Unwritten.
 
