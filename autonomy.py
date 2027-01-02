@@ -14,13 +14,14 @@ def must_retreat(ally, hostiles, retreat_below):
 
 
 def run_encounter(controller, read_ships, attack, advance, ally_id, authorized, max_steps=12,
-                  retreat=None, retreat_below=35, resume_at=80):
+                  retreat=None, launch=None, retreat_below=35, resume_at=80):
     """The model picks among the authorized targets; plain code decides on retreat.
 
     attack(ally, target) must replace what the ship is doing: the game queues attack orders behind each other.
     It gives True or the game's reason for refusing. retreat(ally) does the same for breaking off to repair;
     without it the encounter ends at low hull. The ship fights again once its hull is back at resume_at and its
-    shield holds. "complete": every target was ordered attacked and is destroyed. "clear": all are destroyed, but
+    shield holds. A shield does not recharge in a dock, so launch(ally) brings a docked ship out again once its
+    hull is fine and fewer than two hostiles are left. "complete": every target was ordered attacked and is destroyed. "clear": all are destroyed, but
     others got some of them before the ship was sent.
     """
     if type(max_steps) is not int or not 1 <= max_steps <= 60:
@@ -51,6 +52,12 @@ def run_encounter(controller, read_ships, attack, advance, ally_id, authorized, 
         if authorized <= destroyed and not retreating and ally["hull"] >= retreat_below:
             history.pop()
             return result("complete" if authorized <= ordered else "clear")
+        if (retreating and launch and ally.get("docked_at") and ally["hull"] >= resume_at and len(hostiles) < 2):
+            answer = launch(ally_id)
+            entry["launched"] = answer is True
+            if answer is not True:
+                entry["refused"] = f"Launch rejected: {answer or 'no reason given'}"
+                refusals += 1
         if not retreating and must_retreat(ally, len(hostiles) if retreat else 0, retreat_below):
             if retreat is None:
                 return result("low_hull")

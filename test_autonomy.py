@@ -145,6 +145,42 @@ class AutonomyTests(unittest.TestCase):
         result = self.both(advance,4,retreat=retreat)
         self.assertEqual([h["step"] for h in result["history"] if h.get("resumed")],[3])
 
+    def test_docked_ship_launches_to_recharge_once_it_is_quiet(self):
+        self.ally.update(shield=0)
+        ships = [self.ally,self.enemy,self.other]
+        def dock(_):
+            self.ally["docked_at"] = 3
+            return True
+        def undock(_):
+            self.ally["docked_at"] = None
+            return True
+        launch = Mock(side_effect=undock)
+        steps = []
+        def advance(_):
+            steps.append(launch.called)
+            if len(steps) == 3:
+                ships.remove(self.other)
+            if not self.ally.get("docked_at"):
+                self.ally["shield"] += 30
+            return []
+        result = run_encounter(self.controller,lambda:ships,self.attack,advance,1,{2,3},6,retreat=dock,launch=launch)
+        launch.assert_called_once_with(1)
+        self.assertEqual(steps[:4],[False,False,False,True])
+        self.assertEqual([h["step"] for h in result["history"] if h.get("resumed")],[5])
+
+    def test_refused_launch_is_bounded(self):
+        self.ally.update(shield=0)
+        def dock(_):
+            self.ally["docked_at"] = 3
+            return True
+        ships = [self.ally,self.enemy,self.other]
+        def advance(_):
+            ships[:] = [self.ally,self.enemy]
+            return []
+        launch = Mock(return_value="Docking clamps")
+        result = run_encounter(self.controller,lambda:ships,self.attack,advance,1,{2,3},12,retreat=dock,launch=launch)
+        self.assertEqual((result["status"],launch.call_count),("orders_refused",3))
+
     def test_targets_lost_to_others_while_retreating_wait_for_repair(self):
         self.ally["hull"] = 20
         def advance(_):
