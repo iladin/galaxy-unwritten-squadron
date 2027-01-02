@@ -153,12 +153,15 @@ class AutonomyTests(unittest.TestCase):
         result = self.both(advance,9,retreat=Mock(return_value=True))
         self.assertEqual((result["status"],len(result["history"])),("clear",2))
 
-    def test_looks_more_often_under_fire(self):
+    def test_looks_more_often_when_outnumbered_or_under_fire(self):
         advance = Mock(return_value=[])
-        self.both(advance,1)
+        alone = lambda: run_encounter(self.controller,lambda:[self.ally,self.enemy],self.attack,advance,1,{2},1)
+        alone()
         self.ally["shield"] = 60
+        alone()
+        self.ally["shield"] = 100
         self.both(advance,1)
-        self.assertEqual([c.args[0] for c in advance.call_args_list],[5,2])
+        self.assertEqual([c.args[0] for c in advance.call_args_list],[5,2,2])
 
     def test_refused_retreat_is_bounded_and_never_attacks(self):
         self.ally["hull"] = 10

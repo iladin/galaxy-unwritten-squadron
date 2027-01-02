@@ -84,7 +84,7 @@ def run_encounter(controller, read_ships, attack, advance, ally_id, authorized, 
         if refusals >= MAX_REFUSALS:
             return result("orders_refused")
 
-        for event in advance(2 if ally.get("shield", 100) < 100 else 5):   # look more often under fire
+        for event in advance(2 if len(hostiles) > 1 or ally.get("shield", 100) < 100 else 5):   # a shield can go in seconds
             if event.get("event") == "ship_destroyed" and event.get("ship") in authorized:
                 destroyed.add(event["ship"])
         if engaged in destroyed:
